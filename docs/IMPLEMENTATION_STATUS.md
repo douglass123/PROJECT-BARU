@@ -99,6 +99,12 @@ Updated: 2026-12-29
 - Phase 13 Currency Intelligence: immutable FX quote snapshots and audited cross-currency conversion. No live FX provider configured.
 - Phase 14 Production readiness: separate production project, Auth, backups, deployment, monitoring, rate limits and privacy/recovery gates. Not production-ready.
 
+## Concurrency hardening — next verification gate
+- [x] Publish a two-independent-session concurrency runbook covering identical idempotency replay, same-key payload conflict, independent writes to one wallet, concurrent double reversal and reversal replay.
+- [ ] Execute the runbook against the Free development database using two genuinely independent sessions and retain SQLSTATE/result evidence.
+- [ ] Do not mark concurrency complete based on sequential SQL integration tests; the current Phase 5/6 tests remain sequential.
+- Runbook: [CONCURRENCY_TEST_PLAN.md](./CONCURRENCY_TEST_PLAN.md).
+
 ## CI and deployment
 - GitHub Actions validates tests and production build on pushes and pull requests.
 - CI run 90 for receipt ownership/security tests passed, including npm tests and production build. Earlier runs for savings allocation, CSV export and PWA shell also passed. Later documentation-only commits were queued/in progress at the time of this update.
