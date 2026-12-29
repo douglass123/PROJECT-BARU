@@ -16,59 +16,98 @@ Updated: 2026-12-29
 - [x] Income, expense and same-currency transfer through atomic RPC
 - [x] Idempotency key + request fingerprint validation
 - [x] Wallet ownership, active-state, currency and category validation
-- [x] Direct INSERT/UPDATE/DELETE/TRUNCATE privileges revoked from client roles on transaction and ledger tables
-- [x] Authenticated clients retain SELECT access; RPC is the sole supported journal write path
+- [x] Direct journal mutations revoked from client roles
 
 ## Verified database state
-- Project: `uang-kas-dev` (`ypcrjsalrmffsgeandye`), Singapore.
-- RLS is enabled on profiles, wallets, categories, financial_transactions, ledger_entries, budgets and savings_goals.
-- `post_financial_transaction` runs with SECURITY DEFINER and empty search_path; it derives identity from auth.uid(), validates ownership and currency, locks wallets, and writes journal rows atomically.
-- EXECUTE on the RPC is revoked from PUBLIC and anon and granted to authenticated only.
-- Authenticated SQL table privileges verified: SELECT=true, INSERT=false, UPDATE=false, DELETE=false for both journal tables.
-- Security advisor reports one warning because the intentional RPC is an authenticated SECURITY DEFINER function. This is documented as a narrow privileged endpoint; do not treat the project as zero-warning.
-- Performance advisor reports unused-index informational notices on the new database.
+- Project: uang-kas-dev (ypcrjsalrmffsgeandye), Singapore, Free plan.
+- RLS enabled on profiles, wallets, categories, financial_transactions, ledger_entries, budgets, savings_goals, savings_goal_allocation_entries and receipt_documents.
+- anon has no table privileges on the private UANG KAS user-data tables.
+- authenticated receives least-privilege table grants; posted transaction and ledger tables are SELECT-only.
+- The privileged posting and reversal functions live in the non-exposed private schema. Public RPC functions are SECURITY INVOKER façades.
+- Supabase Security Advisor returned zero lints after the private-schema RPC migration.
+- Performance Advisor has informational unused-index notices; these are not security failures. Foreign-key coverage for savings allocations and receipt transaction links has been added.
+- Receipt Storage bucket is private, restricted to 5 MB and an image/PDF MIME allowlist.
 
 ## Frontend status
-- Authenticated workspace supports wallet creation, posting income/expense/transfer, currency-separated balances and latest-eight transaction history.
-- Balances are derived from opening balance + signed ledger entries.
-- Recovery links and signup confirmation require correct allowed redirect URLs and email provider settings in Supabase Dashboard.
-- Mixed-currency income/expense cards show record counts; they do not perform FX conversion.
-- Category management: seeded system categories, personal category create/edit/delete and transaction category assignment.
-- Budget management: create/read/edit/delete, period and category scopes, spending rollup and over-budget state.
-- Savings goals: create/read/edit/delete targets. Actual contribution progress is intentionally not shown until goal funding is linked to ledger-backed wallets.
-- Cashflow report: selectable date range, per-currency income/expense/net totals; transfers are excluded and currencies are never mixed or FX-converted.
+- Authenticated workspace supports wallet creation, income/expense/transfer posting, currency-separated balances and transaction history.
+- Balances derive from opening balance + signed ledger entries.
+- Recovery links and signup confirmation still require correct allowed redirect URLs and email provider settings in Supabase Dashboard.
+- Category CRUD, transaction category selection, budget CRUD and per-currency cashflow reporting are implemented.
+- Savings goals support virtual-envelope contributions and releases. Progress is backed by append-only allocation entries.
+- Transaction history supports immutable reversal with a reason. Original journal rows remain intact.
+- CSV export fetches all pages for the selected date range and filters; CSV escaping and spreadsheet formula-injection mitigation are tested.
+- Receipt inbox supports camera/file upload to private Storage and metadata listing/deletion. OCR extraction and transaction posting from receipts are not implemented.
+- PWA manifest, app icon, production service worker and app-shell caching are implemented. Auth/API/Storage/Functions paths are excluded from caching. Offline financial editing is not enabled.
 
 ## Phase 4 — Financial management
 - [x] Seed 15 shared system categories (6 income, 9 expense).
 - [x] Add unique category-name indexes per category kind and ownership scope.
 - [x] Enforce budget category ownership and expense-kind validation.
-- [x] Add `budget_spending_summary` as a `security_invoker` view; authenticated SELECT only, anon denied.
-- [x] Revoke client execution on the budget trigger helper.
-- [x] Add category, budget and savings-goal create/read/update/delete workflows.
-- [x] Add transaction category selection, date filters and IDR/JPY/USD cashflow reporting through an RLS-safe daily aggregate view (not capped by the 1,000-row transaction history query).
+- [x] Add security-invoker budget and cashflow views; authenticated SELECT only, anon denied.
+- [x] Add category, budget and savings-goal CRUD workflows.
+- [x] Add transaction category selection, date filters and IDR/JPY/USD cashflow reporting.
 - [x] Align budget rollups to Asia/Jakarta (WIB) dates.
-- [x] Add unit tests and live schema/privilege assertions (`phase4_schema_assertions: PASS`).
+- [x] Add unit tests and live schema/privilege assertions.
 
-## Phase 5 — Quality and security (in progress)
-- [x] Verify category seed count, RLS flags, security-invoker options and grants for budget and cashflow views, trigger attachment and trigger-helper grants.
-- [x] Verify transaction and ledger direct client write privileges remain revoked.
-- [x] Two-user isolation test for private categories, budgets and the security-invoker budget view; cross-owner budget insert rejected (`phase5_two_user_budget_rls: PASS`).
-- [x] Authenticated RPC integration test: idempotent replay, payload mismatch rejection, transfer conservation, wallet balance reconciliation, cross-owner wallet rejection, currency mismatch rejection and direct ledger insert denial.
-- [x] Verify cashflow and budget rollups against posted income, expense and transfer entries (`phase5_financial_rpc_integration: PASS`).
-- [ ] Concurrent-write and simultaneous idempotency tests using two real concurrent sessions.
-- [ ] Extend two-user RLS tests to every user-owned table and every CRUD operation.
-- [ ] Browser E2E tests, dependency audit and hosted Auth redirect verification.
+## Phase 5 — Reliability and security
+- [x] Revoke anon privileges and explicitly grant only required authenticated table operations.
+- [x] Move privileged posting function to private schema; public RPC is invoker façade.
+- [x] Two-user RLS tests for profiles, wallets, categories, budgets and goals; cross-owner insert/update/delete attempts rejected.
+- [x] Journal RPC integration: idempotency replay/mismatch, transfer conservation, balance reconciliation, cross-owner wallet and currency rejection, direct ledger insert denial.
+- [x] Security Advisor: zero lints.
+- [ ] Concurrent posting and simultaneous idempotency race tests using two real sessions.
+- [ ] Browser E2E and hosted Auth redirect/email verification.
 
-## Configuration
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in local `.env.local`. Never commit `.env.local`, service-role keys or provider secrets.
+## Phase 6 — Financial integrity
+- [x] Add one-reversal-per-original constraint and immutable reversal RPC.
+- [x] Reverse income, expense and transfer with inverse ledger entries.
+- [x] Enforce original ownership, idempotency and single-reversal rules.
+- [x] Add transaction-history reversal action.
+- [x] Reversal integration test passes.
+- [ ] Concurrent double-reversal test and reversal detail UX.
 
-## Remaining gates
-- Concurrent-write/idempotency race tests and broader RLS tests for profiles, wallets, goals and all CRUD paths.
-- Verify email confirmation and password recovery end-to-end in the hosted Auth configuration.
-- Browser E2E tests, dependency audit and production deployment workflow.
-- Receipt OCR, family sharing and AI forecasting only after finance-core tests pass.
+## Phase 7 — Savings and planning
+- [x] Add append-only savings goal allocation entries.
+- [x] Add contribution/release RPC with wallet locking, currency and available-balance checks.
+- [x] Add security-invoker goal balance view and progress UI.
+- [x] Savings allocation integration test passes.
+- [ ] Allocation history UI and recurring contribution scheduler.
+
+## Phase 8 — Analytics and reporting
+- [x] Add WIB daily cashflow aggregation separated by currency and transaction kind.
+- [x] Add paginated CSV export across date ranges and filters.
+- [x] Add CSV quoting and spreadsheet formula-injection tests.
+- [ ] PDF statement, monthly comparison charts and export browser E2E.
+
+## Phase 9 — Receipt intelligence
+- [x] Add private receipts bucket with per-user upload/read/delete Storage policies.
+- [x] Add receipt metadata table with RLS and least-privilege grants.
+- [x] Add camera/file upload inbox with 5 MB limit.
+- [x] Receipt security integration test passes.
+- [ ] OCR provider integration, extraction confidence, review/correction UI and explicit post-to-ledger confirmation.
+
+## Phase 10 — PWA and offline
+- [x] Add manifest, app icon, production service worker and app-shell fallback.
+- [x] Exclude Auth, REST, Storage and Functions API paths from service-worker caching.
+- [ ] Install prompt, PWA audit, update lifecycle tests and offline draft synchronization.
+- Offline financial writes remain disabled until encryption, conflict resolution and idempotent replay are implemented.
+
+## Phases 11–14 — Planned
+- Phase 11 Family Finance: household membership, invitations, explicit resource sharing, role-aware RLS and audit trail. No shared access is enabled.
+- Phase 12 AI Finance Assistant: server-side provider orchestration, typed suggestions, uncertainty and explicit user confirmation. No AI provider configured.
+- Phase 13 Currency Intelligence: immutable FX quote snapshots and audited cross-currency conversion. No live FX provider configured.
+- Phase 14 Production readiness: separate production project, Auth, backups, deployment, monitoring, rate limits and privacy/recovery gates. Not production-ready.
 
 ## CI and deployment
-- CI run 51 for the cashflow aggregate integration passed unit tests and production build. SQL integration scripts were also executed against the development database and returned PASS.
+- GitHub Actions validates tests and production build on pushes and pull requests.
+- Recent CI runs for savings allocation, CSV export and PWA shell passed. Receipt UI and subsequent latest commits are still awaiting the final workflow result at the time of this update.
 - No hosting provider/domain is configured.
 - No Android SDK/native packaging environment has been verified.
+
+## Remaining release gates
+- Concurrent transaction and idempotency race tests.
+- Full browser E2E and hosted Auth verification.
+- OCR extraction/review/confirmation.
+- Offline draft encryption and sync conflict strategy.
+- Family, AI and FX features require separate security designs and provider decisions.
+- Production environment, backup restore drill, monitoring, privacy and account deletion policy.
