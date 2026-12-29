@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { formatMoney, parseMoney, type CurrencyCode } from "./lib/money";
-import { budgetUsagePercent, localDateInputValue, periodEndDate, summarizeCashflow } from "./lib/finance";
+import { budgetUsagePercent, localDateInputValue, localDayEndIso, localDayStartIso, periodEndDate, summarizeCashflow } from "./lib/finance";
 
 type Wallet = { id: string; name: string; currency: CurrencyCode; opening_balance_minor: number | string; archived_at: string | null };
 type LedgerEntry = { wallet_id: string; signed_amount_minor: number | string };
@@ -117,7 +117,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
     const [wr,lr,tr,cr,br,gr,sr] = await Promise.all([
       supabase.from("wallets").select("id,name,currency,opening_balance_minor,archived_at").order("created_at",{ascending:false}),
       supabase.from("ledger_entries").select("wallet_id,signed_amount_minor"),
-      supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at").gte("occurred_at",fromDate+"T00:00:00.000Z").lte("occurred_at",toDate+"T23:59:59.999Z").order("occurred_at",{ascending:false}).limit(1000),
+      supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at").gte("occurred_at",localDayStartIso(fromDate)).lte("occurred_at",localDayEndIso(toDate)).order("occurred_at",{ascending:false}).limit(1000),
       supabase.from("categories").select("id,name,kind,is_system,user_id").order("is_system",{ascending:false}).order("name"),
       supabase.from("budgets").select("id,name,category_id,amount_minor,currency,period,starts_on,ends_on").order("starts_on",{ascending:false}),
       supabase.from("savings_goals").select("id,name,target_amount_minor,currency,target_date").order("created_at",{ascending:false}),
