@@ -37,6 +37,18 @@ begin
     raise exception 'budget summary view must use security_invoker=true';
   end if;
 
+  if not has_table_privilege('authenticated', 'public.cashflow_daily_summary', 'select') then
+    raise exception 'authenticated must be able to read the cashflow summary view';
+  end if;
+  if has_table_privilege('anon', 'public.cashflow_daily_summary', 'select') then
+    raise exception 'anon must not be able to read the cashflow summary view';
+  end if;
+  select reloptions into v_options
+  from pg_class where oid = 'public.cashflow_daily_summary'::regclass;
+  if not coalesce(v_options @> array['security_invoker=true'], false) then
+    raise exception 'cashflow summary view must use security_invoker=true';
+  end if;
+
   if not (
     select relrowsecurity from pg_class where oid = 'public.budgets'::regclass
   ) then
