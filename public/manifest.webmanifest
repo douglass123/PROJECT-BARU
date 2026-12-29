@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "UANG KAS — Personal Finance OS",
+  "short_name": "UANG KAS",
+  "description": "Private, clear and auditable personal finance workspace.",
+  "lang": "id-ID",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F1E8D5",
+  "theme_color": "#F1E8D5",
+  "icons": [
+    {
+      "src": "/icons/uang-kas.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
