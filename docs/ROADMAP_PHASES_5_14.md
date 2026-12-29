@@ -95,6 +95,7 @@ Delivered:
 - Private receipts Storage bucket; 5 MB limit and image/PDF MIME allowlist.
 - Object policies isolate uploads, reads and deletes by authenticated owner folder and owner ID.
 - receipt_documents metadata table with RLS and least-privilege grants.
+- Database trigger prevents linking a receipt to another user's financial transaction.
 - Camera capture / file selection UI and receipt inbox.
 
 Not implemented yet:
