@@ -2,31 +2,25 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { formatMoney, parseMoney, type CurrencyCode } from "./lib/money";
+import { budgetUsagePercent, localDateInputValue, periodEndDate, summarizeCashflow } from "./lib/finance";
 
-type Wallet = {
-  id: string;
-  name: string;
-  currency: CurrencyCode;
-  opening_balance_minor: number | string;
-  archived_at: string | null;
-};
+type Wallet = { id: string; name: string; currency: CurrencyCode; opening_balance_minor: number | string; archived_at: string | null };
 type LedgerEntry = { wallet_id: string; signed_amount_minor: number | string };
-type Transaction = {
-  id: string;
-  kind: "income" | "expense" | "transfer";
-  amount_minor: number | string;
-  currency: CurrencyCode;
-  description: string | null;
-  occurred_at: string;
-};
-
+type Transaction = { id: string; kind: "income" | "expense" | "transfer" | "reversal"; amount_minor: number | string; currency: CurrencyCode; description: string | null; category_id: string | null; occurred_at: string };
+type Category = { id: string; name: string; kind: "income" | "expense"; is_system: boolean; user_id: string | null };
+type Budget = { id: string; name: string; category_id: string | null; amount_minor: number | string; currency: CurrencyCode; period: "weekly" | "monthly" | "yearly"; starts_on: string; ends_on: string | null };
+type Goal = { id: string; name: string; target_amount_minor: number | string; currency: CurrencyCode; target_date: string | null };
+type BudgetSpend = { budget_id: string; spent_minor: number | string };
 const currencies: CurrencyCode[] = ["IDR", "JPY", "USD"];
+type TransactionKind = "income" | "expense" | "transfer";
 
 function friendlyError(message: string) {
   if (/invalid login credentials/i.test(message)) return "Email atau password tidak sesuai.";
   if (/email not confirmed/i.test(message)) return "Silakan verifikasi email terlebih dahulu.";
   if (/user already registered/i.test(message)) return "Email sudah terdaftar. Silakan masuk.";
   if (/password should be at least/i.test(message)) return "Password terlalu pendek.";
+  if (/duplicate key/i.test(message)) return "Nama kategori tersebut sudah digunakan.";
+  if (/foreign key constraint/i.test(message)) return "Data masih digunakan oleh transaksi atau anggaran lain.";
   return message;
 }
 
@@ -37,242 +31,217 @@ function AuthPanel() {
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-
   async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase) return;
-    setBusy(true);
-    setMessage("");
+    event.preventDefault(); if (!supabase) return;
+    setBusy(true); setMessage("");
     try {
       if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { display_name: displayName.trim() } },
-        });
+        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() } } });
         if (error) throw error;
-        setMessage(data.session
-          ? "Akun berhasil dibuat. Workspace sedang disiapkan."
-          : "Akun dibuat. Periksa email untuk verifikasi sebelum masuk.");
+        setMessage(data.session ? "Akun berhasil dibuat." : "Akun dibuat. Periksa email untuk verifikasi.");
         if (data.session) setMode("login");
       } else if (mode === "reset") {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: window.location.origin,
-        });
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
         if (error) throw error;
         setMessage("Jika alamat terdaftar, instruksi pemulihan akan dikirim melalui email.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
       }
-    } catch (error) {
-      setMessage(friendlyError(error instanceof Error ? error.message : "Terjadi kesalahan."));
-    } finally {
-      setBusy(false);
-    }
+    } catch (error) { setMessage(friendlyError(error instanceof Error ? error.message : "Terjadi kesalahan.")); }
+    finally { setBusy(false); }
   }
-
-  return (
-    <main className="auth-layout">
-      <section className="auth-aside">
-        <a className="brand" href="/"><span className="brand-mark">UK</span><span>UANG KAS</span></a>
-        <div className="auth-manifesto"><div className="eyebrow light">PERSONAL FINANCE OS</div><h1>Make every<br/>rupiah <em>count.</em></h1><p>Keuangan yang lebih jernih dimulai dari catatan yang akurat, privat, dan bisa diaudit.</p><div className="auth-stamp">IDR / JPY / USD<br/>PRIVATE BY DESIGN</div></div>
-      </section>
-      <section className="auth-main">
-        <div className="auth-card">
-          <div className="eyebrow">SECURE ACCOUNT ACCESS</div>
-          <h2>{mode === "signup" ? "Create workspace." : mode === "reset" ? "Recover access." : "Welcome back."}</h2>
-          <p className="auth-description">{mode === "signup" ? "Buat akun pribadi untuk mulai mengelola keuangan." : mode === "reset" ? "Kami akan mengirim tautan pemulihan ke email Anda." : "Masuk untuk melihat posisi keuangan Anda."}</p>
-          <form onSubmit={submit} className="auth-form">
-            {mode === "signup" && <label>Nama tampilan<input autoComplete="name" value={displayName} onChange={e=>setDisplayName(e.target.value)} required maxLength={80} placeholder="Nama Anda"/></label>}
-            <label>Email<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="nama@email.com"/></label>
-            {mode !== "reset" && <label>Password<input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} placeholder="Minimal 8 karakter"/></label>}
-            <button className="primary-button" disabled={busy}>{busy ? "Memproses..." : mode === "signup" ? "Buat akun" : mode === "reset" ? "Kirim tautan pemulihan" : "Masuk ke workspace"}</button>
-          </form>
-          {message && <div className="form-message" role="status">{message}</div>}
-          <div className="auth-links">
-            {mode === "login" && <><button onClick={()=>{setMode("reset");setMessage("");}}>Lupa password?</button><button onClick={()=>{setMode("signup");setMessage("");}}>Buat akun baru</button></>}
-            {mode !== "login" && <button onClick={()=>{setMode("login");setMessage("");}}>Kembali ke masuk</button>}
-          </div>
-          <div className="security-note"><span className="status-dot"/> Sesi dikelola oleh Supabase Auth · Data dilindungi RLS</div>
-        </div>
-      </section>
-    </main>
-  );
+  return <main className="auth-layout">
+    <section className="auth-aside"><a className="brand" href="/"><span className="brand-mark">UK</span><span>UANG KAS</span></a><div className="auth-manifesto"><div className="eyebrow light">PERSONAL FINANCE OS</div><h1>Make every<br/>rupiah <em>count.</em></h1><p>Keuangan yang lebih jernih dimulai dari catatan yang akurat, privat, dan bisa diaudit.</p><div className="auth-stamp">IDR / JPY / USD<br/>PRIVATE BY DESIGN</div></div></section>
+    <section className="auth-main"><div className="auth-card"><div className="eyebrow">SECURE ACCOUNT ACCESS</div><h2>{mode === "signup" ? "Create workspace." : mode === "reset" ? "Recover access." : "Welcome back."}</h2>
+      <p className="auth-description">{mode === "signup" ? "Buat akun pribadi untuk mulai mengelola keuangan." : mode === "reset" ? "Kami akan mengirim tautan pemulihan ke email Anda." : "Masuk untuk melihat posisi keuangan Anda."}</p>
+      <form onSubmit={submit} className="auth-form">
+        {mode === "signup" && <label>Nama tampilan<input autoComplete="name" value={displayName} onChange={e=>setDisplayName(e.target.value)} required maxLength={80} placeholder="Nama Anda"/></label>}
+        <label>Email<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="nama@email.com"/></label>
+        {mode !== "reset" && <label>Password<input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} placeholder="Minimal 8 karakter"/></label>}
+        <button className="primary-button" disabled={busy}>{busy ? "Memproses..." : mode === "signup" ? "Buat akun" : mode === "reset" ? "Kirim tautan pemulihan" : "Masuk ke workspace"}</button>
+      </form>
+      {message && <div className="form-message" role="status">{message}</div>}
+      <div className="auth-links">{mode === "login" ? <><button onClick={()=>{setMode("reset");setMessage("");}}>Lupa password?</button><button onClick={()=>{setMode("signup");setMessage("");}}>Buat akun baru</button></> : <button onClick={()=>{setMode("login");setMessage("");}}>Kembali ke masuk</button>}</div>
+      <div className="security-note"><span className="status-dot"/> Sesi dikelola Supabase Auth · Data dilindungi RLS</div>
+    </div></section>
+  </main>;
 }
 
 function FinanceWorkspace({ session }: { session: Session }) {
   const user = session.user;
-  const [wallets, setWallets] = useState<Wallet[]>([]);
-  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState("");
-  const [walletName, setWalletName] = useState("");
-  const [walletCurrency, setWalletCurrency] = useState<CurrencyCode>("IDR");
-  const [kind, setKind] = useState<"income" | "expense" | "transfer">("expense");
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState<CurrencyCode>("IDR");
-  const [sourceId, setSourceId] = useState("");
-  const [destinationId, setDestinationId] = useState("");
-  const [description, setDescription] = useState("");
-  const [busy, setBusy] = useState(false);
+  const today = localDateInputValue();
+  const monthStart = today.slice(0, 8) + "01";
+  const [wallets,setWallets] = useState<Wallet[]>([]);
+  const [ledger,setLedger] = useState<LedgerEntry[]>([]);
+  const [transactions,setTransactions] = useState<Transaction[]>([]);
+  const [categories,setCategories] = useState<Category[]>([]);
+  const [budgets,setBudgets] = useState<Budget[]>([]);
+  const [goals,setGoals] = useState<Goal[]>([]);
+  const [budgetSpend,setBudgetSpend] = useState<Map<string,bigint>>(new Map());
+  const [loading,setLoading] = useState(true);
+  const [notice,setNotice] = useState("");
+  const [busy,setBusy] = useState(false);
+
+  const [walletName,setWalletName] = useState("");
+  const [walletCurrency,setWalletCurrency] = useState<CurrencyCode>("IDR");
+  const [kind,setKind] = useState<TransactionKind>("expense");
+  const [amount,setAmount] = useState("");
+  const [currency,setCurrency] = useState<CurrencyCode>("IDR");
+  const [sourceId,setSourceId] = useState("");
+  const [destinationId,setDestinationId] = useState("");
+  const [description,setDescription] = useState("");
+  const [transactionCategory,setTransactionCategory] = useState("");
+
+  const [categoryName,setCategoryName] = useState("");
+  const [categoryKind,setCategoryKind] = useState<"income"|"expense">("expense");
+  const [budgetName,setBudgetName] = useState("");
+  const [budgetAmount,setBudgetAmount] = useState("");
+  const [budgetCurrency,setBudgetCurrency] = useState<CurrencyCode>("IDR");
+  const [budgetCategory,setBudgetCategory] = useState("");
+  const [budgetPeriod,setBudgetPeriod] = useState<"weekly"|"monthly"|"yearly">("monthly");
+  const [budgetStart,setBudgetStart] = useState(monthStart);
+  const [goalName,setGoalName] = useState("");
+  const [goalAmount,setGoalAmount] = useState("");
+  const [goalCurrency,setGoalCurrency] = useState<CurrencyCode>("IDR");
+  const [goalDate,setGoalDate] = useState("");
+
+  const [fromDate,setFromDate] = useState(monthStart);
+  const [toDate,setToDate] = useState(today);
+  const [kindFilter,setKindFilter] = useState("all");
+  const [currencyFilter,setCurrencyFilter] = useState("all");
 
   const loadData = useCallback(async () => {
     if (!supabase) return;
     setLoading(true);
-    const [walletResult, ledgerResult, transactionResult] = await Promise.all([
-      supabase.from("wallets").select("id,name,currency,opening_balance_minor,archived_at").order("created_at", { ascending: false }),
+    const [wr,lr,tr,cr,br,gr,sr] = await Promise.all([
+      supabase.from("wallets").select("id,name,currency,opening_balance_minor,archived_at").order("created_at",{ascending:false}),
       supabase.from("ledger_entries").select("wallet_id,signed_amount_minor"),
-      supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,occurred_at").order("occurred_at", { ascending: false }).limit(8),
+      supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at").gte("occurred_at",fromDate+"T00:00:00.000Z").lte("occurred_at",toDate+"T23:59:59.999Z").order("occurred_at",{ascending:false}).limit(1000),
+      supabase.from("categories").select("id,name,kind,is_system,user_id").order("is_system",{ascending:false}).order("name"),
+      supabase.from("budgets").select("id,name,category_id,amount_minor,currency,period,starts_on,ends_on").order("starts_on",{ascending:false}),
+      supabase.from("savings_goals").select("id,name,target_amount_minor,currency,target_date").order("created_at",{ascending:false}),
+      supabase.from("budget_spending_summary").select("budget_id,spent_minor"),
     ]);
-    const error = walletResult.error ?? ledgerResult.error ?? transactionResult.error;
+    const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error;
     if (error) setNotice(friendlyError(error.message));
     else {
-      setWallets((walletResult.data ?? []) as Wallet[]);
-      setLedger((ledgerResult.data ?? []) as LedgerEntry[]);
-      setTransactions((transactionResult.data ?? []) as Transaction[]);
+      setWallets((wr.data??[]) as Wallet[]); setLedger((lr.data??[]) as LedgerEntry[]);
+      setTransactions((tr.data??[]) as Transaction[]); setCategories((cr.data??[]) as Category[]);
+      setBudgets((br.data??[]) as Budget[]); setGoals((gr.data??[]) as Goal[]);
+      setBudgetSpend(new Map((sr.data??[]).map((row:BudgetSpend)=>[row.budget_id,BigInt(row.spent_minor)])));
     }
     setLoading(false);
-  }, []);
+  },[fromDate,toDate]);
+  useEffect(()=>{void loadData();},[loadData]);
 
-  useEffect(() => { void loadData(); }, [loadData]);
+  const balances = useMemo(()=>{
+    const totals=new Map<string,bigint>();
+    for(const entry of ledger) totals.set(entry.wallet_id,(totals.get(entry.wallet_id)??0n)+BigInt(entry.signed_amount_minor));
+    return new Map(wallets.map(w=>[w.id,BigInt(w.opening_balance_minor)+(totals.get(w.id)??0n)]));
+  },[wallets,ledger]);
+  const activeWallets=wallets.filter(w=>!w.archived_at);
+  const eligibleWallets=activeWallets.filter(w=>w.currency===currency);
+  const totalByCurrency=currencies.map(code=>({code,total:activeWallets.filter(w=>w.currency===code).reduce((sum,w)=>sum+(balances.get(w.id)??0n),0n)}));
+  const cashflow=useMemo(()=>summarizeCashflow(transactions),[transactions]);
+  const visibleTransactions=transactions.filter(t=>(kindFilter==="all"||t.kind===kindFilter)&&(currencyFilter==="all"||t.currency===currencyFilter));
+  const categoryById=useMemo(()=>new Map(categories.map(c=>[c.id,c.name])),[categories]);
+  const availableTransactionCategories=categories.filter(c=>c.kind===kind&&(c.is_system||c.user_id===user.id));
 
-  const balances = useMemo(() => {
-    const totals = new Map<string, bigint>();
-    for (const entry of ledger) {
-      totals.set(entry.wallet_id, (totals.get(entry.wallet_id) ?? 0n) + BigInt(entry.signed_amount_minor));
-    }
-    return new Map(wallets.map(wallet => [wallet.id, BigInt(wallet.opening_balance_minor) + (totals.get(wallet.id) ?? 0n)]));
-  }, [wallets, ledger]);
-
-  async function createWallet(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase) return;
-    setBusy(true); setNotice("");
-    const { error } = await supabase.from("wallets").insert({
-      user_id: user.id, name: walletName.trim(), currency: walletCurrency, opening_balance_minor: 0,
-    });
-    if (error) setNotice(friendlyError(error.message));
-    else { setWalletName(""); setNotice("Wallet berhasil dibuat dengan saldo awal nol."); await loadData(); }
-    setBusy(false);
+  async function createWallet(e:FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setNotice("");const {error}=await supabase.from("wallets").insert({user_id:user.id,name:walletName.trim(),currency:walletCurrency,opening_balance_minor:0});if(error)setNotice(friendlyError(error.message));else{setWalletName("");setNotice("Wallet berhasil dibuat dengan saldo awal nol.");await loadData();}setBusy(false);}
+  async function postTransaction(e:FormEvent){
+    e.preventDefault();if(!supabase)return;setBusy(true);setNotice("");
+    try{
+      const minor=parseMoney(amount,currency);
+      const source=kind==="income"?null:sourceId;
+      const destination=kind==="expense"?null:destinationId;
+      if(kind!=="income"&&!source)throw new Error("Pilih wallet sumber.");
+      if(kind!=="expense"&&!destination)throw new Error("Pilih wallet tujuan.");
+      const {error}=await supabase.rpc("post_financial_transaction",{p_kind:kind,p_amount_minor:minor.toString(),p_currency:currency,p_source_wallet_id:source,p_destination_wallet_id:destination,p_category_id:kind==="transfer"?null:transactionCategory||null,p_description:description.trim()||null,p_occurred_at:new Date().toISOString(),p_idempotency_key:crypto.randomUUID()});
+      if(error)throw error;setAmount("");setDescription("");setTransactionCategory("");setNotice("Transaksi tersimpan. Ledger diperbarui secara atomik.");await loadData();
+    }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Transaksi gagal disimpan."));}finally{setBusy(false);}
   }
-
-  async function postTransaction(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase) return;
-    setBusy(true); setNotice("");
-    try {
-      const amountMinor = parseMoney(amount, currency);
-      const source = kind === "income" ? null : sourceId;
-      const destination = kind === "expense" ? null : destinationId;
-      if (kind !== "income" && !source) throw new Error("Pilih wallet sumber.");
-      if (kind !== "expense" && !destination) throw new Error("Pilih wallet tujuan.");
-      const { error } = await supabase.rpc("post_financial_transaction", {
-        p_kind: kind,
-        p_amount_minor: amountMinor.toString(),
-        p_currency: currency,
-        p_source_wallet_id: source,
-        p_destination_wallet_id: destination,
-        p_category_id: null,
-        p_description: description.trim() || null,
-        p_occurred_at: new Date().toISOString(),
-        p_idempotency_key: crypto.randomUUID(),
-      });
-      if (error) throw error;
-      setAmount(""); setDescription(""); setNotice("Transaksi tersimpan dan ledger berhasil diperbarui secara atomik.");
-      await loadData();
-    } catch (error) {
-      setNotice(friendlyError(error instanceof Error ? error.message : "Transaksi gagal disimpan."));
-    } finally { setBusy(false); }
+  async function createCategory(e:FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setNotice("");const {error}=await supabase.from("categories").insert({user_id:user.id,name:categoryName.trim(),kind:categoryKind,is_system:false});if(error)setNotice(friendlyError(error.message));else{setCategoryName("");setNotice("Kategori pribadi berhasil dibuat.");await loadData();}setBusy(false);}
+  async function deleteCategory(id:string){if(!supabase||!window.confirm("Hapus kategori pribadi ini? Kategori yang sudah dipakai transaksi/anggaran tidak dapat dihapus."))return;const {error}=await supabase.from("categories").delete().eq("id",id);if(error)setNotice(friendlyError(error.message));else{setNotice("Kategori dihapus.");await loadData();}}
+  async function createBudget(e:FormEvent){
+    e.preventDefault();if(!supabase)return;setBusy(true);setNotice("");
+    try{const minor=parseMoney(budgetAmount,budgetCurrency);const end=periodEndDate(budgetStart,budgetPeriod);const {error}=await supabase.from("budgets").insert({user_id:user.id,name:budgetName.trim(),category_id:budgetCategory||null,amount_minor:minor.toString(),currency:budgetCurrency,period:budgetPeriod,starts_on:budgetStart,ends_on:end});if(error)throw error;setBudgetName("");setBudgetAmount("");setBudgetCategory("");setNotice("Anggaran berhasil dibuat.");await loadData();}
+    catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Anggaran gagal dibuat."));}finally{setBusy(false);}
   }
+  async function deleteBudget(id:string){if(!supabase||!window.confirm("Hapus anggaran ini? Riwayat transaksi tidak akan terhapus."))return;const {error}=await supabase.from("budgets").delete().eq("id",id);if(error)setNotice(friendlyError(error.message));else{setNotice("Anggaran dihapus.");await loadData();}}
+  async function createGoal(e:FormEvent){
+    e.preventDefault();if(!supabase)return;setBusy(true);setNotice("");
+    try{const minor=parseMoney(goalAmount,goalCurrency);const {error}=await supabase.from("savings_goals").insert({user_id:user.id,name:goalName.trim(),target_amount_minor:minor.toString(),currency:goalCurrency,target_date:goalDate||null});if(error)throw error;setGoalName("");setGoalAmount("");setGoalDate("");setNotice("Target tabungan berhasil dibuat.");await loadData();}
+    catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Target gagal dibuat."));}finally{setBusy(false);}
+  }
+  async function deleteGoal(id:string){if(!supabase||!window.confirm("Hapus target tabungan ini?"))return;const {error}=await supabase.from("savings_goals").delete().eq("id",id);if(error)setNotice(friendlyError(error.message));else{setNotice("Target tabungan dihapus.");await loadData();}}
 
-  const activeWallets = wallets.filter(w => !w.archived_at);
-  const eligible = activeWallets.filter(w => w.currency === currency);
-  const totalByCurrency = currencies.map(code => ({
-    code,
-    total: activeWallets.filter(w=>w.currency===code).reduce((sum,w)=>sum+(balances.get(w.id)??0n),0n),
-  }));
-  const income = transactions.filter(t=>t.kind==="income").reduce((sum,t)=>sum+BigInt(t.amount_minor),0n);
-  const expense = transactions.filter(t=>t.kind==="expense").reduce((sum,t)=>sum+BigInt(t.amount_minor),0n);
+  return <main className="app-shell">
+    <aside className="sidebar"><a className="brand" href="#"><span className="brand-mark">UK</span><span>UANG KAS</span></a><div className="workspace-label">PERSONAL FINANCE OS</div><nav aria-label="Main navigation">
+      <a className="nav-item active" href="#overview">◫ <span>Overview</span></a><a className="nav-item" href="#wallets">▣ <span>Wallets</span></a><a className="nav-item" href="#transactions">↕ <span>Transactions</span></a><a className="nav-item" href="#planning">▤ <span>Planning</span></a><a className="nav-item" href="#reports">▥ <span>Reports</span></a>
+    </nav><div className="sidebar-bottom"><span className="status-dot"/> Secure finance workspace</div></aside>
+    <section className="main-panel" id="overview">
+      <header className="topbar"><div><div className="eyebrow">PERSONAL WORKSPACE / LIVE DATA</div><h1>Overview<span className="period">.</span></h1></div><div className="profile-chip"><span className="avatar">{(user.user_metadata?.display_name as string|undefined)?.slice(0,2).toUpperCase()||user.email?.slice(0,2).toUpperCase()}</span><span>{user.email}</span><button className="text-button" onClick={()=>void supabase?.auth.signOut()}>Keluar</button></div></header>
+      {notice&&<div className="notice" role="status">{notice}</div>}
+      <section className="hero-balance"><div className="eyebrow light">FINANCIAL POSITION · BY CURRENCY</div><div className="multi-balance">{totalByCurrency.map(x=><div key={x.code}><span>{x.code}</span><strong>{formatMoney(x.total,x.code)}</strong></div>)}</div><div className="balance-foot"><span className="balance-dot"/> {activeWallets.length} wallet aktif · {loading?"Memuat...":"Saldo dihitung dari ledger"}</div><div className="hero-index">01 / VERIFIED LEDGER</div></section>
 
-  return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <a className="brand" href="/"><span className="brand-mark">UK</span><span>UANG KAS</span></a>
-        <div className="workspace-label">PERSONAL FINANCE OS</div>
-        <nav aria-label="Main navigation">
-          <a className="nav-item active" href="#overview">◫ <span>Overview</span></a>
-          <a className="nav-item" href="#wallets">▣ <span>Wallets</span></a>
-          <a className="nav-item" href="#transactions">↕ <span>Transactions</span></a>
-        </nav>
-        <div className="sidebar-bottom"><span className="status-dot"/> Secure finance workspace</div>
-      </aside>
-      <section className="main-panel" id="overview">
-        <header className="topbar"><div><div className="eyebrow">PERSONAL WORKSPACE / LIVE DATA</div><h1>Overview<span className="period">.</span></h1></div><div className="profile-chip"><span className="avatar">{(user.user_metadata?.display_name as string | undefined)?.slice(0,2).toUpperCase() || user.email?.slice(0,2).toUpperCase()}</span><span>{user.email}</span><button className="text-button" onClick={()=>void supabase?.auth.signOut()}>Keluar</button></div></header>
-        {notice && <div className="notice" role="status">{notice}</div>}
-        <section className="hero-balance"><div className="eyebrow light">FINANCIAL POSITION · BY CURRENCY</div><div className="multi-balance">{totalByCurrency.map(item=><div key={item.code}><span>{item.code}</span><strong>{formatMoney(item.total,item.code)}</strong></div>)}</div><div className="balance-foot"><span className="balance-dot"/> {activeWallets.length} wallet aktif · {loading ? "Memuat..." : "Data tersinkron dari database"}</div><div className="hero-index">01 / VERIFIED LEDGER</div></section>
-        <div className="section-heading"><div><div className="eyebrow">RECENT ACTIVITY</div><h2>Financial snapshot</h2></div><span className="date-tag">LAST 8 RECORDS</span></div>
-        <section className="metric-grid"><article className="metric-card"><div className="metric-label">INCOME · MIXED CURRENCY</div><div className="metric-value">{transactions.filter(t=>t.kind==="income").length} <small>RECORDS</small></div><div className="metric-note">Aggregate nominal: {income.toString()} minor units (not FX converted)</div></article><article className="metric-card"><div className="metric-label">EXPENSE · MIXED CURRENCY</div><div className="metric-value">{transactions.filter(t=>t.kind==="expense").length} <small>RECORDS</small></div><div className="metric-note">Aggregate nominal: {expense.toString()} minor units (not FX converted)</div></article><article className="metric-card"><div className="metric-label">WALLETS</div><div className="metric-value">{activeWallets.length} <small>ACTIVE</small></div><div className="metric-note">Balances stay separated by currency</div></article></section>
-        <section className="lower-grid" id="wallets">
-          <article className="panel-card"><div className="panel-head"><div><div className="eyebrow">ACCOUNTS</div><h3>Your wallets</h3></div><span className="subtle">{activeWallets.length} ACTIVE</span></div>
-            <form className="inline-form" onSubmit={createWallet}><input value={walletName} onChange={e=>setWalletName(e.target.value)} required maxLength={80} placeholder="Nama wallet"/><select value={walletCurrency} onChange={e=>setWalletCurrency(e.target.value as CurrencyCode)}>{currencies.map(c=><option key={c}>{c}</option>)}</select><button className="small-button" disabled={busy}>+ Add</button></form>
-            <div className="wallet-list">{activeWallets.map(w=><div className="wallet-row" key={w.id}><div><strong>{w.name}</strong><small>{w.currency} · Opening balance zero</small></div><b>{formatMoney(balances.get(w.id)??0n,w.currency)}</b></div>)}{!activeWallets.length && <p className="muted-copy">Belum ada wallet. Buat wallet pertama untuk mulai mencatat.</p>}</div>
-          </article>
-          <article className="panel-card" id="transactions"><div className="eyebrow">POSTED THROUGH ATOMIC RPC</div><h3>New transaction</h3>
-            <form className="transaction-form" onSubmit={postTransaction}>
-              <label>Jenis<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer</option></select></label>
-              <div className="form-pair"><label>Nominal<input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder={currency==="USD"?"0.00":"0"} required/></label><label>Mata uang<select value={currency} onChange={e=>{setCurrency(e.target.value as CurrencyCode);setSourceId("");setDestinationId("");}}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
-              {kind !== "income" && <label>Wallet sumber<select value={sourceId} onChange={e=>setSourceId(e.target.value)} required><option value="">Pilih wallet</option>{eligible.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
-              {kind !== "expense" && <label>Wallet tujuan<select value={destinationId} onChange={e=>setDestinationId(e.target.value)} required><option value="">Pilih wallet</option>{eligible.filter(w=>kind!=="transfer"||w.id!==sourceId).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
-              <label>Catatan<input value={description} onChange={e=>setDescription(e.target.value)} maxLength={500} placeholder="Opsional"/></label>
-              <button className="primary-button" disabled={busy || !eligible.length}>{busy ? "Menyimpan..." : "Simpan transaksi"}</button>
-              {!eligible.length && <p className="muted-copy">Buat wallet dengan mata uang {currency} terlebih dahulu.</p>}
-            </form>
-          </article>
-        </section>
-        <article className="panel-card activity-panel"><div className="panel-head"><div><div className="eyebrow">AUDIT TRAIL</div><h3>Recent transactions</h3></div><span className="subtle">{transactions.length} RECORDS</span></div><div className="transaction-list">{transactions.map(t=><div className="transaction-row" key={t.id}><div><strong>{t.description || (t.kind==="income"?"Pemasukan":t.kind==="expense"?"Pengeluaran":"Transfer")}</strong><small>{new Date(t.occurred_at).toLocaleString("id-ID")} · {t.kind}</small></div><b className={t.kind==="expense"?"negative":t.kind==="income"?"positive":""}>{t.kind==="expense"?"−":t.kind==="income"?"+":"↔"} {formatMoney(BigInt(t.amount_minor),t.currency)}</b></div>)}{!transactions.length && <p className="muted-copy">Belum ada transaksi tercatat.</p>}</div></article>
-        <footer>UANG KAS <span>·</span> PRIVATE BY DESIGN <span>·</span> FINANCE CORE 0.2</footer>
+      <div className="section-heading" id="reports"><div><div className="eyebrow">CASH FLOW / SELECTED PERIOD</div><h2>Cashflow report</h2></div><span className="date-tag">{fromDate} — {toDate}</span></div>
+      <div className="report-filter panel-card"><label>Dari tanggal<input type="date" value={fromDate} max={toDate} onChange={e=>setFromDate(e.target.value)}/></label><label>Sampai tanggal<input type="date" value={toDate} min={fromDate} onChange={e=>setToDate(e.target.value)}/></label><button className="small-button" onClick={()=>{setFromDate(monthStart);setToDate(today);}}>Bulan ini</button></div>
+      <section className="report-grid">{currencies.map(code=><article className="metric-card" key={code}><div className="metric-label">{code} · CASH FLOW</div><div className="report-number positive">{formatMoney(cashflow[code].income,code)}</div><div className="metric-note">Pemasukan · {cashflow[code].incomeCount} transaksi</div><div className="report-number negative">{formatMoney(cashflow[code].expense,code)}</div><div className="metric-note">Pengeluaran · {cashflow[code].expenseCount} transaksi</div><div className="report-net"><span>NET FLOW</span><strong>{formatMoney(cashflow[code].net,code)}</strong></div></article>)}</section>
+
+      <div className="section-heading" id="wallets"><div><div className="eyebrow">ACCOUNTS</div><h2>Your wallets</h2></div><span className="date-tag">{activeWallets.length} ACTIVE</span></div>
+      <section className="lower-grid">
+        <article className="panel-card"><div className="panel-head"><h3>Wallet portfolio</h3><span className="subtle">ZERO-OPENING BALANCE</span></div><form className="inline-form" onSubmit={createWallet}><input value={walletName} onChange={e=>setWalletName(e.target.value)} required maxLength={80} placeholder="Nama wallet"/><select value={walletCurrency} onChange={e=>setWalletCurrency(e.target.value as CurrencyCode)}>{currencies.map(c=><option key={c}>{c}</option>)}</select><button className="small-button" disabled={busy}>+ Add</button></form>
+          <div className="wallet-list">{activeWallets.map(w=><div className="wallet-row" key={w.id}><div><strong>{w.name}</strong><small>{w.currency} · Opening balance zero</small></div><b>{formatMoney(balances.get(w.id)??0n,w.currency)}</b></div>)}{!activeWallets.length&&<p className="muted-copy">Belum ada wallet. Buat wallet pertama.</p>}</div></article>
+        <article className="panel-card" id="transactions"><div className="eyebrow">POSTED THROUGH ATOMIC RPC</div><h3>New transaction</h3><form className="transaction-form" onSubmit={postTransaction}>
+          <label>Jenis<select value={kind} onChange={e=>{setKind(e.target.value as TransactionKind);setTransactionCategory("");}}><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer</option></select></label>
+          <div className="form-pair"><label>Nominal<input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder={currency==="USD"?"0.00":"0"} required/></label><label>Mata uang<select value={currency} onChange={e=>{setCurrency(e.target.value as CurrencyCode);setSourceId("");setDestinationId("");}}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
+          {kind!=="income"&&<label>Wallet sumber<select value={sourceId} onChange={e=>setSourceId(e.target.value)} required><option value="">Pilih wallet</option>{eligibleWallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+          {kind!=="expense"&&<label>Wallet tujuan<select value={destinationId} onChange={e=>setDestinationId(e.target.value)} required><option value="">Pilih wallet</option>{eligibleWallets.filter(w=>kind!=="transfer"||w.id!==sourceId).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+          {kind!=="transfer"&&<label>Kategori<select value={transactionCategory} onChange={e=>setTransactionCategory(e.target.value)}><option value="">Tanpa kategori</option>{availableTransactionCategories.map(c=><option key={c.id} value={c.id}>{c.name}{c.is_system?" · default":""}</option>)}</select></label>}
+          <label>Catatan<input value={description} onChange={e=>setDescription(e.target.value)} maxLength={500} placeholder="Opsional"/></label><button className="primary-button" disabled={busy||!eligibleWallets.length}>{busy?"Menyimpan...":"Simpan transaksi"}</button>
+          {!eligibleWallets.length&&<p className="muted-copy">Buat wallet bermata uang {currency} terlebih dahulu.</p>}
+        </form></article>
       </section>
-    </main>
-  );
+
+      <div className="section-heading" id="planning"><div><div className="eyebrow">PLAN / CONTROL / ACHIEVE</div><h2>Financial planning</h2></div></div>
+      <section className="planning-grid">
+        <article className="panel-card"><div className="panel-head"><h3>Categories</h3><span className="subtle">SYSTEM + PERSONAL</span></div><form className="inline-form category-form" onSubmit={createCategory}><input value={categoryName} onChange={e=>setCategoryName(e.target.value)} required maxLength={60} placeholder="Kategori baru"/><select value={categoryKind} onChange={e=>setCategoryKind(e.target.value as "income"|"expense")}><option value="expense">Expense</option><option value="income">Income</option></select><button className="small-button" disabled={busy}>+ Add</button></form>
+          <div className="category-list">{categories.map(c=><div className="category-row" key={c.id}><span>{c.name}<small>{c.kind==="income"?"Pemasukan":"Pengeluaran"} · {c.is_system?"System":"Personal"}</small></span>{!c.is_system&&<button className="icon-button" onClick={()=>void deleteCategory(c.id)} aria-label={"Hapus "+c.name}>×</button>}</div>)}</div></article>
+        <article className="panel-card"><div className="panel-head"><h3>Budgets</h3><span className="subtle">SPENDING LIMITS</span></div><form className="transaction-form" onSubmit={createBudget}>
+          <label>Nama anggaran<input value={budgetName} onChange={e=>setBudgetName(e.target.value)} required maxLength={100} placeholder="Kebutuhan bulanan"/></label>
+          <div className="form-pair"><label>Batas nominal<input value={budgetAmount} onChange={e=>setBudgetAmount(e.target.value)} required inputMode="decimal" placeholder="0"/></label><label>Mata uang<select value={budgetCurrency} onChange={e=>setBudgetCurrency(e.target.value as CurrencyCode)}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
+          <label>Kategori pengeluaran<select value={budgetCategory} onChange={e=>setBudgetCategory(e.target.value)}><option value="">Semua kategori</option>{categories.filter(c=>c.kind==="expense").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <div className="form-pair"><label>Periode<select value={budgetPeriod} onChange={e=>setBudgetPeriod(e.target.value as typeof budgetPeriod)}><option value="weekly">Mingguan</option><option value="monthly">Bulanan</option><option value="yearly">Tahunan</option></select></label><label>Mulai<input type="date" value={budgetStart} onChange={e=>setBudgetStart(e.target.value)} required/></label></div>
+          <p className="metric-note">Periode berakhir otomatis pada {budgetStart?periodEndDate(budgetStart,budgetPeriod):"—"}.</p><button className="primary-button" disabled={busy}>Buat anggaran</button>
+        </form><div className="budget-list">{budgets.map(b=>{const spent=budgetSpend.get(b.id)??0n;const limit=BigInt(b.amount_minor);const pct=budgetUsagePercent(spent,limit);return <div className="budget-item" key={b.id}><div className="budget-title"><div><strong>{b.name}</strong><small>{b.period} · {b.starts_on} — {b.ends_on??"ongoing"} · {categoryById.get(b.category_id??"")??"Semua kategori"}</small></div><button className="icon-button" onClick={()=>void deleteBudget(b.id)} aria-label={"Hapus "+b.name}>×</button></div><div className="budget-amount"><strong>{formatMoney(spent,b.currency)}</strong><span>of {formatMoney(limit,b.currency)}</span></div><div className="progress-track"><div className={pct>=100?"progress-fill over":pct>=80?"progress-fill warning":"progress-fill"} style={{width:String(Math.min(pct,100))+"%"}}/></div><small className="metric-note">{pct.toFixed(1)}% terpakai{pct>100?" · melewati batas":""}</small></div>;})}{!budgets.length&&<p className="muted-copy">Belum ada anggaran.</p>}</div></article>
+        <article className="panel-card goals-card"><div className="panel-head"><h3>Savings goals</h3><span className="subtle">TARGETS</span></div><form className="transaction-form" onSubmit={createGoal}>
+          <label>Nama target<input value={goalName} onChange={e=>setGoalName(e.target.value)} required maxLength={100} placeholder="Dana pendidikan"/></label><div className="form-pair"><label>Target nominal<input value={goalAmount} onChange={e=>setGoalAmount(e.target.value)} required inputMode="decimal" placeholder="0"/></label><label>Mata uang<select value={goalCurrency} onChange={e=>setGoalCurrency(e.target.value as CurrencyCode)}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
+          <label>Tanggal target (opsional)<input type="date" value={goalDate} onChange={e=>setGoalDate(e.target.value)}/></label><button className="primary-button" disabled={busy}>Tambah target</button>
+        </form><div className="goal-list">{goals.map(g=><div className="goal-row" key={g.id}><div><strong>{g.name}</strong><small>{g.target_date?"Target "+g.target_date:"Tanpa tanggal target"}</small><b>{formatMoney(BigInt(g.target_amount_minor),g.currency)}</b></div><button className="icon-button" onClick={()=>void deleteGoal(g.id)} aria-label={"Hapus "+g.name}>×</button></div>)}{!goals.length&&<p className="muted-copy">Belum ada target tabungan.</p>}</div><p className="metric-note goal-disclaimer">Target nominal tersimpan. Progres dana aktual belum dihitung sampai fitur kontribusi/tautan wallet dibuat.</p></article>
+      </section>
+
+      <article className="panel-card activity-panel"><div className="panel-head"><div><div className="eyebrow">AUDIT TRAIL</div><h3>Transaction history</h3></div><span className="subtle">{visibleTransactions.length} RECORDS</span></div>
+        <div className="history-filters"><label>Jenis<select value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="all">Semua</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select></label><label>Mata uang<select value={currencyFilter} onChange={e=>setCurrencyFilter(e.target.value)}><option value="all">Semua</option>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
+        <div className="transaction-list">{visibleTransactions.map(t=><div className="transaction-row" key={t.id}><div><strong>{t.description||categoryById.get(t.category_id??"")||(t.kind==="income"?"Pemasukan":t.kind==="expense"?"Pengeluaran":"Transfer")}</strong><small>{new Date(t.occurred_at).toLocaleString("id-ID")} · {t.kind} · {categoryById.get(t.category_id??"")??"Tanpa kategori"}</small></div><b className={t.kind==="expense"?"negative":t.kind==="income"?"positive":""}>{t.kind==="expense"?"−":t.kind==="income"?"+":"↔"} {formatMoney(BigInt(t.amount_minor),t.currency)}</b></div>)}{!visibleTransactions.length&&<p className="muted-copy">Tidak ada transaksi pada rentang dan filter ini.</p>}</div>
+      </article>
+      <footer>UANG KAS <span>·</span> PRIVATE BY DESIGN <span>·</span> FINANCE CORE 0.3</footer>
+    </section>
+  </main>;
 }
 
-function PasswordUpdatePanel({ onComplete }: { onComplete: () => void }) {
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase) return;
-    setBusy(true); setMessage("");
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) setMessage(friendlyError(error.message));
-    else { setMessage("Password berhasil diperbarui."); onComplete(); }
-    setBusy(false);
-  }
+function PasswordUpdatePanel({onComplete}:{onComplete:()=>void}){
+  const [password,setPassword]=useState("");const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");
+  async function submit(e:FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setMessage("");const {error}=await supabase.auth.updateUser({password});if(error)setMessage(friendlyError(error.message));else{setMessage("Password berhasil diperbarui.");onComplete();}setBusy(false);}
   return <main className="setup-screen"><section className="auth-card"><div className="eyebrow">ACCOUNT RECOVERY</div><h2>Set a new password.</h2><p className="auth-description">Gunakan password baru minimal 8 karakter.</p><form className="auth-form" onSubmit={submit}><label>Password baru<input type="password" minLength={8} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="primary-button" disabled={busy}>{busy?"Menyimpan...":"Perbarui password"}</button></form>{message&&<div className="form-message" role="status">{message}</div>}</section></main>;
 }
 
-function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [recoveryMode, setRecoveryMode] = useState(false);
-
-  useEffect(() => {
-    if (!supabase) { setChecking(false); return; }
-    void supabase.auth.getSession().then(({data})=>{setSession(data.session);setChecking(false);});
-    const {data:{subscription}} = supabase.auth.onAuthStateChange((event,nextSession)=>{
-      setSession(nextSession);
-      if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
-    });
-    return ()=>subscription.unsubscribe();
-  }, []);
-
-  if (!isSupabaseConfigured) return <div className="setup-screen"><div className="setup-card"><span className="brand-mark">UK</span><div className="eyebrow">CONFIGURATION REQUIRED</div><h1>Connect your<br/>finance workspace.</h1><p>Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY ke file .env.local. Jangan gunakan service-role key di browser.</p></div></div>;
-  if (checking) return <div className="setup-screen"><div className="setup-card"><span className="brand-mark">UK</span><p>Memeriksa sesi aman...</p></div></div>;
-  if (session && recoveryMode) return <PasswordUpdatePanel onComplete={()=>setRecoveryMode(false)}/>;
-  return session ? <FinanceWorkspace session={session}/> : <AuthPanel/>;
+function App(){
+  const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [recoveryMode,setRecoveryMode]=useState(false);
+  useEffect(()=>{if(!supabase){setChecking(false);return;}void supabase.auth.getSession().then(({data})=>{setSession(data.session);setChecking(false);});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,nextSession)=>{setSession(nextSession);if(event==="PASSWORD_RECOVERY")setRecoveryMode(true);});return()=>subscription.unsubscribe();},[]);
+  if(!isSupabaseConfigured)return <div className="setup-screen"><div className="setup-card"><span className="brand-mark">UK</span><div className="eyebrow">CONFIGURATION REQUIRED</div><h1>Connect your<br/>finance workspace.</h1><p>Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY ke file .env.local. Jangan gunakan service-role key di browser.</p></div></div>;
+  if(checking)return <div className="setup-screen"><div className="setup-card"><span className="brand-mark">UK</span><p>Memeriksa sesi aman...</p></div></div>;
+  if(session&&recoveryMode)return <PasswordUpdatePanel onComplete={()=>setRecoveryMode(false)}/>;
+  return session?<FinanceWorkspace session={session}/>:<AuthPanel/>;
 }
-
 export default App;
