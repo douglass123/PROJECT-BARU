@@ -17,7 +17,7 @@ type TransactionKind = "income" | "expense" | "transfer";
 function minorToInput(value: number | string, currency: CurrencyCode) {
   const minor = BigInt(value);
   if (currency !== "USD") return minor.toString();
-  return minor / 100n + "." + (minor % 100n).toString().padStart(2, "0");
+  return (minor / 100n).toString() + "." + (minor % 100n).toString().padStart(2, "0");
 }
 
 function friendlyError(message: string) {
