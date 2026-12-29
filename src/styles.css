@@ -105,3 +105,15 @@
 .reversal-button{font-size:17px;border:1px solid var(--line);margin-left:4px}.reversal-status{font:8px 'DM Mono',monospace;letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);padding:4px 5px;white-space:nowrap}.transaction-row{gap:10px}.transaction-row>div{min-width:0;flex:1}
 
 .export-button{align-self:end;white-space:nowrap}.allocation-form{border-top:1px solid var(--line);padding-top:15px;margin-top:18px}.allocation-form .eyebrow{margin-bottom:0}
+
+.receipt-panel{margin-top:20px}
+.receipt-upload-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;padding:14px 0;border-bottom:1px solid var(--line)}
+.receipt-upload-form label{display:grid;gap:7px;font-size:11px;font-weight:700}
+.receipt-upload-form input[type=file]{max-width:100%;font:10px 'DM Mono',monospace}
+.receipt-upload-form small{grid-column:1/-1;color:var(--muted);font:9px 'DM Mono',monospace}
+.receipt-list{display:grid}
+.receipt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.receipt-row>div{display:grid;gap:4px;min-width:0}
+.receipt-row strong{font-size:11px;overflow-wrap:anywhere}
+.receipt-row small{font:9px 'DM Mono',monospace;color:var(--muted)}
+@media(max-width:560px){.receipt-upload-form{grid-template-columns:1fr}.receipt-upload-form .primary-button{width:100%}}
