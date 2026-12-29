@@ -1,4 +1,4 @@
-# Financial Engine Specification (v0.2)
+# Financial Engine Specification (v0.3)
 
 ## Supported operations
 - Income: credits one wallet.
@@ -38,6 +38,13 @@ The RPC returns a transaction UUID. Same key + same payload returns the original
 - Expense: negative entry on source wallet.
 - Transfer: equal-and-opposite entries on source and destination wallets.
 - Transfers are not income or expenses in reports.
+
+## Planning and reporting
+- Categories are typed as income or expense. Shared system categories are read-only; users manage their own categories.
+- Budgets may apply to one expense category or all expense categories, and have an explicit weekly, monthly or yearly date window.
+- Budget spend is calculated from posted expense transactions in the same currency and date window. The rollup uses a `security_invoker` view and underlying RLS. The current default reporting calendar is Asia/Jakarta (WIB).
+- Cashflow summaries are separated by currency. Never sum IDR, JPY and USD into one nominal total without an explicit FX rate and conversion timestamp. Transfers are excluded from income and expense.
+- Savings goals currently store target amount, currency and optional target date only. Do not show progress until deposits/contributions can be reconciled to ledger entries.
 
 ## Failure handling
 Validation failures do not partially write. Retries reuse the same idempotency key and payload. Unknown write outcomes must be reconciled before a fresh operation is submitted.
