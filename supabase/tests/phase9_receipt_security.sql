@@ -26,8 +26,8 @@ begin
  if has_table_privilege('anon','public.receipt_documents','select') or has_table_privilege('anon','public.receipt_documents','insert') then
   raise exception 'anon has access to receipt metadata';
  end if;
- select public into v_public from storage.buckets where id='receipts';
- select file_size_limit into v_limit from storage.buckets where id='receipts';
+ select b.public into v_public from storage.buckets b where b.id='receipts';
+ select b.file_size_limit into v_limit from storage.buckets b where b.id='receipts';
  if v_public is distinct from false then raise exception 'Receipt bucket must be private'; end if;
  if v_limit<>5242880 then raise exception 'Receipt bucket file limit must be 5 MB'; end if;
  select count(*) into v_policy_count from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace ns on ns.oid=c.relnamespace
