@@ -4,6 +4,14 @@ insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,ra
 values
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','authenticated','authenticated','phase9-receipt-a@example.invalid','', '{}'::jsonb,'{}'::jsonb,now(),now(),now()),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','authenticated','authenticated','phase9-receipt-b@example.invalid','', '{}'::jsonb,'{}'::jsonb,now(),now(),now());
+insert into public.wallets(id,user_id,name,currency,opening_balance_minor)
+values
+ ('bbbbbbbb-aaaa-4bbb-8bbb-bbbbbbbbbbbb','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Receipt A wallet','IDR',0),
+ ('cccccccc-aaaa-4ccc-8ccc-cccccccccccc','cccccccc-cccc-4ccc-8ccc-cccccccccccc','Receipt B wallet','IDR',0);
+insert into public.financial_transactions(id,user_id,kind,amount_minor,currency,destination_wallet_id,description,occurred_at,idempotency_key,request_hash)
+values
+ ('bbbbbbbb-1111-4bbb-8bbb-bbbbbbbbbbbb','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','income',100,'IDR','bbbbbbbb-aaaa-4bbb-8bbb-bbbbbbbbbbbb','own receipt tx',now(),'phase9-own-tx','test'),
+ ('cccccccc-1111-4ccc-8ccc-cccccccccccc','cccccccc-cccc-4ccc-8ccc-cccccccccccc','income',100,'IDR','cccccccc-aaaa-4ccc-8ccc-cccccccccccc','other receipt tx',now(),'phase9-other-tx','test');
 insert into public.receipt_documents(user_id,storage_path,original_filename,content_type,file_size_bytes)
 values
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/a.jpg','a.jpg','image/jpeg',1024),
@@ -28,7 +36,12 @@ declare n integer; affected integer;
 begin
  select count(*) into n from public.receipt_documents;
  if n<>1 then raise exception 'Receipt metadata RLS isolation failed'; end if;
- update public.receipt_documents set status='reviewed' where original_filename='a.jpg';
+ update public.receipt_documents set status='posted',posted_transaction_id='bbbbbbbb-1111-4bbb-8bbb-bbbbbbbbbbbb' where original_filename='a.jpg';
+ begin
+  update public.receipt_documents set status='posted',posted_transaction_id='cccccccc-1111-4ccc-8ccc-cccccccccccc' where original_filename='a.jpg';
+  raise exception 'Receipt linked to another user transaction' using errcode='P0001';
+ exception when sqlstate '23503' then null;
+ end;
  update public.receipt_documents set status='reviewed' where original_filename='b.jpg';
  get diagnostics affected=row_count;
  if affected<>0 then raise exception 'Cross-owner receipt update succeeded'; end if;
