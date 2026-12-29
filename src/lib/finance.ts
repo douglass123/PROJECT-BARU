@@ -1,7 +1,7 @@
 import type { CurrencyCode } from "./money";
 
 export type CashflowKind = "income" | "expense" | "transfer" | "reversal";
-export type CashflowRecord = { kind: CashflowKind; currency: CurrencyCode; amount_minor: number | string };
+export type CashflowRecord = { kind: CashflowKind; currency: CurrencyCode; amount_minor: number | string; transaction_count?: number | string };
 export type CurrencyCashflow = { income: bigint; expense: bigint; net: bigint; incomeCount: number; expenseCount: number };
 
 export function summarizeCashflow(records: readonly CashflowRecord[]) {
@@ -12,9 +12,10 @@ export function summarizeCashflow(records: readonly CashflowRecord[]) {
   };
   for (const row of records) {
     const amount = BigInt(row.amount_minor);
+    const count = Number(row.transaction_count ?? 1);
     const bucket = result[row.currency];
-    if (row.kind === "income") { bucket.income += amount; bucket.net += amount; bucket.incomeCount += 1; }
-    if (row.kind === "expense") { bucket.expense += amount; bucket.net -= amount; bucket.expenseCount += 1; }
+    if (row.kind === "income") { bucket.income += amount; bucket.net += amount; bucket.incomeCount += count; }
+    if (row.kind === "expense") { bucket.expense += amount; bucket.net -= amount; bucket.expenseCount += count; }
   }
   return result;
 }
