@@ -34,7 +34,7 @@
 - Receipt bucket is private, 5 MB max and restricted to JPEG, PNG, WEBP and PDF.
 - Upload paths start with the authenticated user's UUID; Storage RLS checks the folder and owner_id.
 - Users can read and delete only their own receipt objects.
-- Receipt metadata is separately protected by user-scoped RLS.
+- Receipt metadata is separately protected by user-scoped RLS. A database trigger validates that any linked posted transaction belongs to the same receipt owner.
 - Receipt files are never cached by the PWA service worker.
 - OCR provider integration is not active. Do not send receipt images to a third-party model without provider/retention review and user-facing disclosure.
 
