@@ -28,6 +28,13 @@ A privacy-first personal finance workspace. The repository contains a greenfield
 - Private receipt upload inbox (OCR is not yet connected)
 - PWA manifest, icon and application-shell service worker
 
+## Deployment
+- Vercel configuration is included in `vercel.json` (SPA routing, security headers, and service-worker cache controls).
+- `.github/workflows/deploy.yml` runs tests/build first, then deploys pull requests as Vercel Preview and `main` as Production when Vercel repository secrets are configured.
+- Required GitHub Actions secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Vercel project environment settings for Preview and Production. Production deployment is blocked if it points to the development Supabase project.
+- See [Deployment Runbook](docs/DEPLOYMENT_RUNBOOK.md) for the full setup and release gates.
+
 ## Development setup
 ```bash
 npm install
