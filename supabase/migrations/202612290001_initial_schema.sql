@@ -32,11 +32,7 @@ create policy categories_insert_own on public.categories for insert to authentic
 create policy categories_update_own on public.categories for update to authenticated using (user_id=(select auth.uid()) and not is_system) with check (user_id=(select auth.uid()) and not is_system);
 create policy categories_delete_own on public.categories for delete to authenticated using (user_id=(select auth.uid()) and not is_system);
 create policy transactions_select_own on public.financial_transactions for select to authenticated using ((select auth.uid())=user_id);
-create policy transactions_insert_own on public.financial_transactions for insert to authenticated with check ((select auth.uid())=user_id);
-create policy transactions_update_own on public.financial_transactions for update to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
-create policy transactions_delete_own on public.financial_transactions for delete to authenticated using ((select auth.uid())=user_id);
 create policy ledger_select_own on public.ledger_entries for select to authenticated using ((select auth.uid())=user_id);
-create policy ledger_insert_own on public.ledger_entries for insert to authenticated with check ((select auth.uid())=user_id);
 create policy budgets_select_own on public.budgets for select to authenticated using ((select auth.uid())=user_id);
 create policy budgets_insert_own on public.budgets for insert to authenticated with check ((select auth.uid())=user_id);
 create policy budgets_update_own on public.budgets for update to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
@@ -48,4 +44,7 @@ create policy goals_delete_own on public.savings_goals for delete to authenticat
 create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path='' as $$ begin insert into public.profiles(id,display_name) values(new.id,coalesce(new.raw_user_meta_data->>'display_name','')); return new; end; $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users for each row execute procedure public.handle_new_user();
--- SECURITY GATE: before enabling transaction writes, add an atomic RPC that validates both wallet owners and currencies, writes transaction + ledger legs atomically, and revoke direct INSERT/UPDATE/DELETE on ledger_entries and financial_transactions from authenticated.
+-- SECURITY GATE: authenticated users intentionally have SELECT-only access to posted transactions and ledger entries.
+-- Implement a narrowly scoped SECURITY DEFINER RPC that derives auth.uid(), validates wallet ownership and currency,
+-- writes transaction + ledger legs atomically, enforces idempotency and reversal rules, then grant EXECUTE only.
+-- Do not add direct INSERT/UPDATE/DELETE policies to these two tables.
