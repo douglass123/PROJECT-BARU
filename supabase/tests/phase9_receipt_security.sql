@@ -9,10 +9,15 @@ values
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/a.jpg','a.jpg','image/jpeg',1024),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','cccccccc-cccc-4ccc-8ccc-cccccccccccc/b.jpg','b.jpg','image/jpeg',2048);
 
+do $
+declare v_public boolean; v_limit bigint; v_policy_count integer;
+begin
+
+end $;
 set local role authenticated;
 set local request.jwt.claim.sub='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 do $$
-declare n integer; affected integer; v_public boolean; v_limit bigint; v_policy_count integer;
+declare n integer; affected integer;
 begin
  select count(*) into n from public.receipt_documents;
  if n<>1 then raise exception 'Receipt metadata RLS isolation failed'; end if;
