@@ -20,7 +20,7 @@ Updated: 2026-12-29
 
 ## Verified database state
 - Project: uang-kas-dev (ypcrjsalrmffsgeandye), Singapore, Free plan.
-- RLS enabled on profiles, wallets, categories, financial_transactions, ledger_entries, budgets, savings_goals, savings_goal_allocation_entries and receipt_documents.
+- RLS enabled on all nine public tables: profiles, wallets, categories, financial_transactions, ledger_entries, budgets, savings_goals, savings_goal_allocation_entries and receipt_documents.
 - anon has no table privileges on the private UANG KAS user-data tables.
 - authenticated receives least-privilege table grants; posted transaction and ledger tables are SELECT-only.
 - The privileged posting and reversal functions live in the non-exposed private schema. Public RPC functions are SECURITY INVOKER façades.
@@ -101,7 +101,7 @@ Updated: 2026-12-29
 
 ## CI and deployment
 - GitHub Actions validates tests and production build on pushes and pull requests.
-- Recent CI runs for savings allocation, CSV export and PWA shell passed. Receipt UI and subsequent latest commits are still awaiting the final workflow result at the time of this update.
+- CI run 90 for receipt ownership/security tests passed, including npm tests and production build. Earlier runs for savings allocation, CSV export and PWA shell also passed. Later documentation-only commits were queued/in progress at the time of this update.
 - No hosting provider/domain is configured.
 - No Android SDK/native packaging environment has been verified.
 
