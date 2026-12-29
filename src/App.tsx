@@ -14,6 +14,7 @@ type Goal = { id: string; name: string; target_amount_minor: number | string; cu
 type BudgetSpend = { budget_id: string; spent_minor: number | string };
 type GoalBalance = { goal_id: string; saved_minor: number | string };
 type GoalAllocationEntry = { wallet_id: string; signed_amount_minor: number | string };
+type ReceiptDocument = { id: string; storage_path: string; original_filename: string; content_type: string; file_size_bytes: number; status: string; merchant_name: string | null; receipt_date: string | null; currency: CurrencyCode | null; total_minor: number | string | null; created_at: string };
 type CashflowRow = { kind: "income" | "expense"; currency: CurrencyCode; amount_minor: number | string; transaction_count: number | string };
 const currencies: CurrencyCode[] = ["IDR", "JPY", "USD"];
 type TransactionKind = "income" | "expense" | "transfer";
@@ -92,6 +93,8 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const [goals,setGoals] = useState<Goal[]>([]);
   const [goalBalances,setGoalBalances] = useState<Map<string,bigint>>(new Map());
   const [goalAllocationEntries,setGoalAllocationEntries] = useState<GoalAllocationEntry[]>([]);
+  const [receipts,setReceipts] = useState<ReceiptDocument[]>([]);
+  const [receiptFile,setReceiptFile] = useState<File|null>(null);
   const [budgetSpend,setBudgetSpend] = useState<Map<string,bigint>>(new Map());
   const [loading,setLoading] = useState(true);
   const [notice,setNotice] = useState("");
@@ -144,7 +147,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const loadData = useCallback(async () => {
     if (!supabase) return;
     setLoading(true);
-    const [wr,lr,tr,cr,br,gr,sr,cfr,rr,gbr,gar] = await Promise.all([
+    const [wr,lr,tr,cr,br,gr,sr,cfr,rr,gbr,gar,rc] = await Promise.all([
       supabase.from("wallets").select("id,name,currency,opening_balance_minor,archived_at").order("created_at",{ascending:false}),
       supabase.from("ledger_entries").select("wallet_id,signed_amount_minor"),
       supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at,reversal_of_transaction_id").gte("occurred_at",localDayStartIso(fromDate)).lte("occurred_at",localDayEndIso(toDate)).order("occurred_at",{ascending:false}).limit(1000),
@@ -156,8 +159,9 @@ function FinanceWorkspace({ session }: { session: Session }) {
       supabase.from("financial_transactions").select("reversal_of_transaction_id").not("reversal_of_transaction_id","is",null),
       supabase.from("savings_goal_balances").select("goal_id,saved_minor"),
       supabase.from("savings_goal_allocation_entries").select("wallet_id,signed_amount_minor"),
+      supabase.from("receipt_documents").select("id,storage_path,original_filename,content_type,file_size_bytes,status,merchant_name,receipt_date,currency,total_minor,created_at").order("created_at",{ascending:false}).limit(20),
     ]);
-    const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error ?? cfr.error ?? rr.error ?? gbr.error ?? gar.error;
+    const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error ?? cfr.error ?? rr.error ?? gbr.error ?? gar.error ?? rc.error;
     if (error) setNotice(friendlyError(error.message));
     else {
       setWallets((wr.data??[]) as Wallet[]); setLedger((lr.data??[]) as LedgerEntry[]);
@@ -168,6 +172,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
       setReversedTransactionIds(new Set((rr.data??[]).map((row:{reversal_of_transaction_id:string|null})=>row.reversal_of_transaction_id).filter((id:string|null):id is string=>Boolean(id))));
       setGoalBalances(new Map((gbr.data??[]).map((row:GoalBalance)=>[row.goal_id,BigInt(row.saved_minor)])));
       setGoalAllocationEntries((gar.data??[]) as GoalAllocationEntry[]);
+      setReceipts((rc.data??[]) as ReceiptDocument[]);
     }
     setLoading(false);
   },[fromDate,toDate]);
@@ -201,6 +206,37 @@ function FinanceWorkspace({ session }: { session: Session }) {
       const {error}=await supabase.rpc("post_financial_transaction",{p_kind:kind,p_amount_minor:minor.toString(),p_currency:currency,p_source_wallet_id:source,p_destination_wallet_id:destination,p_category_id:kind==="transfer"?null:transactionCategory||null,p_description:description.trim()||null,p_occurred_at:new Date().toISOString(),p_idempotency_key:crypto.randomUUID()});
       if(error)throw error;setAmount("");setDescription("");setTransactionCategory("");setNotice("Transaksi tersimpan. Ledger diperbarui secara atomik.");await loadData();
     }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Transaksi gagal disimpan."));}finally{setBusy(false);}
+  }
+  async function uploadReceipt(e:FormEvent){
+    e.preventDefault();if(!supabase||!receiptFile)return;
+    const allowed=["image/jpeg","image/png","image/webp","application/pdf"];
+    if(!allowed.includes(receiptFile.type)){setNotice("Format struk harus JPG, PNG, WEBP, atau PDF.");return;}
+    if(receiptFile.size<1||receiptFile.size>5*1024*1024){setNotice("Ukuran file maksimal 5 MB.");return;}
+    setBusy(true);setNotice("");
+    const extension=receiptFile.name.split(".").pop()?.toLowerCase()||"bin";
+    const path=user.id+"/"+crypto.randomUUID()+"."+extension;
+    try{
+      const {error:uploadError}=await supabase.storage.from("receipts").upload(path,receiptFile,{contentType:receiptFile.type,upsert:false});
+      if(uploadError)throw uploadError;
+      const {error:insertError}=await supabase.from("receipt_documents").insert({user_id:user.id,storage_path:path,original_filename:receiptFile.name,content_type:receiptFile.type,file_size_bytes:receiptFile.size,status:"uploaded"});
+      if(insertError){await supabase.storage.from("receipts").remove([path]);throw insertError;}
+      setReceiptFile(null);
+      setNotice("Struk tersimpan di penyimpanan privat. OCR otomatis belum diaktifkan; data belum menjadi transaksi.");
+      await loadData();
+    }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Upload struk gagal."));}
+    finally{setBusy(false);}
+  }
+  async function deleteReceipt(receipt:ReceiptDocument){
+    if(!supabase||!window.confirm("Hapus file struk dan metadata ini?"))return;
+    setBusy(true);setNotice("");
+    try{
+      const {error:removeError}=await supabase.storage.from("receipts").remove([receipt.storage_path]);
+      if(removeError)throw removeError;
+      const {error:deleteError}=await supabase.from("receipt_documents").delete().eq("id",receipt.id);
+      if(deleteError)throw deleteError;
+      setNotice("Struk berhasil dihapus.");await loadData();
+    }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Penghapusan struk gagal."));}
+    finally{setBusy(false);}
   }
   async function exportTransactionsCsv(){
     if(!supabase)return;
@@ -325,6 +361,8 @@ function FinanceWorkspace({ session }: { session: Session }) {
           <label>Tanggal target (opsional)<input type="date" value={goalDate} onChange={e=>setGoalDate(e.target.value)}/></label><button className="primary-button" disabled={busy}>Tambah target</button>
         </form><form className="transaction-form allocation-form" onSubmit={allocateGoal}><div className="eyebrow">VIRTUAL SAVINGS ENVELOPE</div><label>Target<select value={allocationGoal?.id??""} onChange={e=>{setAllocationGoalId(e.target.value);setAllocationWalletId("");}} required><option value="" disabled>Pilih target</option>{goals.map(g=><option key={g.id} value={g.id}>{g.name} · {g.currency}</option>)}</select></label><label>Wallet sumber<select value={allocationWalletId||allocationWalletOptions[0]?.id||""} onChange={e=>setAllocationWalletId(e.target.value)} required><option value="" disabled>Pilih wallet</option>{allocationWalletOptions.map(w=><option key={w.id} value={w.id}>{w.name} · tersedia {formatMoney((balances.get(w.id)??0n)-(reservedByWallet.get(w.id)??0n),w.currency)}</option>)}</select></label><div className="form-pair"><label>Aksi<select value={allocationKind} onChange={e=>setAllocationKind(e.target.value as "contribution"|"release")}><option value="contribution">Tambah alokasi</option><option value="release">Lepas alokasi</option></select></label><label>Nominal<input value={allocationAmount} onChange={e=>setAllocationAmount(e.target.value)} required inputMode="decimal" placeholder="0"/></label></div><button className="primary-button" disabled={busy||!goals.length||!allocationWalletOptions.length}>{busy?"Memproses...":allocationKind==="contribution"?"Alokasikan dana":"Lepas dana"}</button></form><div className="goal-list">{goals.map(g=><div className="goal-row" key={g.id}>{editingGoalId===g.id?<form className="transaction-form edit-form" onSubmit={e=>void saveGoal(e,g)}><label>Nama target<input value={editGoalName} onChange={e=>setEditGoalName(e.target.value)} required maxLength={100}/></label><label>Target nominal<input value={editGoalAmount} onChange={e=>setEditGoalAmount(e.target.value)} required inputMode="decimal"/></label><label>Tanggal target<input type="date" value={editGoalDate} onChange={e=>setEditGoalDate(e.target.value)}/></label><div className="row-actions"><button className="small-button" disabled={busy}>Simpan perubahan</button><button type="button" className="small-button secondary-button" onClick={()=>setEditingGoalId(null)}>Batal</button></div></form>:<><div><strong>{g.name}</strong><small>{g.target_date?"Target "+g.target_date:"Tanpa tanggal target"}</small><b>{formatMoney(goalBalances.get(g.id)??0n,g.currency)} / {formatMoney(BigInt(g.target_amount_minor),g.currency)}</b><div className="progress-track"><div className="progress-fill" style={{width:String(Math.min(100,Number((goalBalances.get(g.id)??0n)*10000n/BigInt(g.target_amount_minor))/100))+"%"}}/></div><small>{(Number((goalBalances.get(g.id)??0n)*10000n/BigInt(g.target_amount_minor))/100).toFixed(1)}% dialokasikan</small></div><div className="row-actions"><button className="icon-button" onClick={()=>beginGoalEdit(g)} aria-label={"Edit "+g.name}>✎</button><button className="icon-button" onClick={()=>void deleteGoal(g.id)} aria-label={"Hapus "+g.name}>×</button></div></>}</div>)}{!goals.length&&<p className="muted-copy">Belum ada target tabungan.</p>}</div><p className="metric-note goal-disclaimer">Alokasi adalah virtual envelope: dana tetap berada di wallet dan saldo akuntansi wallet tidak berubah. Sistem mengurangi saldo tersedia agar dana yang sama tidak dialokasikan berulang.</p></article>
       </section>
+
+      <article className="panel-card receipt-panel"><div className="panel-head"><div><div className="eyebrow">PRIVATE DOCUMENT INBOX</div><h3>Receipt capture</h3></div><span className="subtle">{receipts.length} / 20</span></div><form className="receipt-upload-form" onSubmit={e=>void uploadReceipt(e)}><label>Ambil foto struk atau pilih file<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" onChange={e=>setReceiptFile(e.target.files?.[0]??null)}/></label><small>JPG, PNG, WEBP, PDF · maksimal 5 MB · disimpan privat per akun.</small><button className="primary-button" disabled={busy||!receiptFile}>{busy?"Mengunggah...":"Simpan struk"}</button></form><div className="receipt-list">{receipts.map(receipt=><div className="receipt-row" key={receipt.id}><div><strong>{receipt.original_filename}</strong><small>{(receipt.file_size_bytes/1024).toFixed(0)} KB · {new Date(receipt.created_at).toLocaleDateString("id-ID")} · {receipt.status}</small><small>{receipt.merchant_name??"Menunggu pemeriksaan"}{receipt.total_minor!==null&&receipt.currency?" · "+formatMoney(BigInt(receipt.total_minor),receipt.currency):""}</small></div><button className="icon-button" disabled={busy} onClick={()=>void deleteReceipt(receipt)} aria-label={"Hapus "+receipt.original_filename}>×</button></div>)}{!receipts.length&&<p className="muted-copy">Belum ada struk yang diunggah.</p>}</div><p className="metric-note goal-disclaimer">OCR belum tersambung. Foto tidak otomatis dibaca atau dijadikan pemasukan/pengeluaran. Setiap hasil ekstraksi nantinya harus diperiksa dan dikonfirmasi.</p></article>
 
       <article className="panel-card activity-panel"><div className="panel-head"><div><div className="eyebrow">AUDIT TRAIL</div><h3>Transaction history</h3></div><span className="subtle">{visibleTransactions.length} RECORDS</span></div>
         <div className="history-filters"><label>Jenis<select value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="all">Semua</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select></label><label>Mata uang<select value={currencyFilter} onChange={e=>setCurrencyFilter(e.target.value)}><option value="all">Semua</option>{currencies.map(c=><option key={c}>{c}</option>)}</select></label><button className="small-button export-button" type="button" onClick={()=>void exportTransactionsCsv()} disabled={busy}>Export CSV</button></div>
