@@ -43,7 +43,7 @@ The RPC returns a transaction UUID. Same key + same payload returns the original
 - Categories are typed as income or expense. Shared system categories are read-only; users manage their own categories.
 - Budgets may apply to one expense category or all expense categories, and have an explicit weekly, monthly or yearly date window.
 - Budget spend is calculated from posted expense transactions in the same currency and date window. The rollup uses a `security_invoker` view and underlying RLS. The current default reporting calendar is Asia/Jakarta (WIB).
-- Cashflow summaries are separated by currency. Never sum IDR, JPY and USD into one nominal total without an explicit FX rate and conversion timestamp. Transfers are excluded from income and expense.
+- Cashflow summaries are aggregated by WIB calendar day, currency and kind through a `security_invoker` view. This avoids deriving report totals from a capped transaction-history page. Never sum IDR, JPY and USD into one nominal total without an explicit FX rate and conversion timestamp. Transfers are excluded from income and expense.
 - Savings goals currently store target amount, currency and optional target date only. Do not show progress until deposits/contributions can be reconciled to ledger entries.
 
 ## Failure handling
