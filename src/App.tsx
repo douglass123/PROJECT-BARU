@@ -238,19 +238,40 @@ function FinanceWorkspace({ session }: { session: Session }) {
   );
 }
 
+function PasswordUpdatePanel({ onComplete }: { onComplete: () => void }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    setBusy(true); setMessage("");
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) setMessage(friendlyError(error.message));
+    else { setMessage("Password berhasil diperbarui."); onComplete(); }
+    setBusy(false);
+  }
+  return <main className="setup-screen"><section className="auth-card"><div className="eyebrow">ACCOUNT RECOVERY</div><h2>Set a new password.</h2><p className="auth-description">Gunakan password baru minimal 8 karakter.</p><form className="auth-form" onSubmit={submit}><label>Password baru<input type="password" minLength={8} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="primary-button" disabled={busy}>{busy?"Menyimpan...":"Perbarui password"}</button></form>{message&&<div className="form-message" role="status">{message}</div>}</section></main>;
+}
+
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(true);
+  const [recoveryMode, setRecoveryMode] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setChecking(false); return; }
     void supabase.auth.getSession().then(({data})=>{setSession(data.session);setChecking(false);});
-    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,nextSession)=>setSession(nextSession));
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((event,nextSession)=>{
+      setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
+    });
     return ()=>subscription.unsubscribe();
   }, []);
 
   if (!isSupabaseConfigured) return <div className="setup-screen"><div className="setup-card"><span className="brand-mark">UK</span><div className="eyebrow">CONFIGURATION REQUIRED</div><h1>Connect your<br/>finance workspace.</h1><p>Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY ke file .env.local. Jangan gunakan service-role key di browser.</p></div></div>;
   if (checking) return <div className="setup-screen"><div className="setup-card"><span className="brand-mark">UK</span><p>Memeriksa sesi aman...</p></div></div>;
+  if (session && recoveryMode) return <PasswordUpdatePanel onComplete={()=>setRecoveryMode(false)}/>;
   return session ? <FinanceWorkspace session={session}/> : <AuthPanel/>;
 }
 
