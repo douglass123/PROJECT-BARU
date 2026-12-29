@@ -17,7 +17,7 @@ The live schema currently exposes nine public tables with RLS enabled:
 - savings_goal_allocation_entries
 - receipt_documents
 
-The inspected project currently has zero user rows in these tables and 15 shared system categories. The database advisor returned eight informational unused-index findings; these are not security failures and should not be removed without workload evidence.
+The inspected project currently has zero user rows in the financial tables and 15 shared system categories. No Edge Functions are deployed yet. The database advisor returned eight informational unused-index findings; these are not security failures and should not be removed without workload evidence.
 
 ## Existing invariants to preserve
 
@@ -98,3 +98,9 @@ Every new exposed table must have RLS enabled, explicit grants, owner / membersh
 ## Current release decision
 
 The project is still a development build. The current UI enhancement and allocation illustration do not imply that concurrency, OCR, AI, family sharing, FX conversion, offline writes or production deployment are complete.
+
+## Supabase platform compatibility note
+
+The frontend already prefers `VITE_SUPABASE_PUBLISHABLE_KEY` and retains `VITE_SUPABASE_ANON_KEY` only as a compatibility fallback. Supabase's December 2026 migration guidance says legacy `anon` and `service_role` keys are being deprecated in early 2027. Keep the publishable key in the browser and move any future secret key only to server-side Edge Function secrets. Never put a secret key in a `VITE_*` variable or the frontend bundle.
+
+The project is on PostgreSQL 17.12 and is ACTIVE_HEALTHY. The live migration history contains the 16 schema migrations through the receipt ownership guard. The current app does not yet deploy any Edge Functions, so OCR and AI server-side orchestration remain unimplemented.
