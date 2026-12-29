@@ -103,3 +103,5 @@
 .secondary-button:hover{background:#c9bda9;color:var(--ink)}
 
 .reversal-button{font-size:17px;border:1px solid var(--line);margin-left:4px}.reversal-status{font:8px 'DM Mono',monospace;letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);padding:4px 5px;white-space:nowrap}.transaction-row{gap:10px}.transaction-row>div{min-width:0;flex:1}
+
+.export-button{align-self:end;white-space:nowrap}.allocation-form{border-top:1px solid var(--line);padding-top:15px;margin-top:18px}.allocation-form .eyebrow{margin-bottom:0}
