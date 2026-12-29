@@ -4,13 +4,13 @@ import { budgetUsagePercent, periodEndDate, summarizeCashflow } from "./finance"
 describe("finance summaries", () => {
   it("keeps cashflow separated by currency and excludes transfers", () => {
     const summary = summarizeCashflow([
-      { kind: "income", currency: "IDR", amount_minor: "500000" },
+      { kind: "income", currency: "IDR", amount_minor: "500000", transaction_count: 2 },
       { kind: "expense", currency: "IDR", amount_minor: "125000" },
       { kind: "transfer", currency: "IDR", amount_minor: "100000" },
       { kind: "income", currency: "USD", amount_minor: "1234" },
     ]);
     expect(summary.IDR.net).toBe(375000n);
-    expect(summary.IDR.incomeCount).toBe(1);
+    expect(summary.IDR.incomeCount).toBe(2);
     expect(summary.IDR.expenseCount).toBe(1);
     expect(summary.USD.net).toBe(1234n);
     expect(summary.JPY.net).toBe(0n);
