@@ -1,7 +1,11 @@
-# Security Model (v0.1)
+# Security Model (v0.2)
 
 ## Authentication
-Use Supabase Auth. Require verified email before enabling sensitive sharing. Support session refresh, logout and account recovery. Consider MFA for household owners and privileged actions.
+- Supabase Auth email/password; hosted environments should require email confirmation.
+- Frontend supports signup, login, logout, reset-email request and password update from a recovery session.
+- Supabase client manages session persistence and refresh.
+- Never use user-editable user_metadata for authorization. Display-name metadata is presentation-only.
+- Consider MFA for household owners and privileged actions.
 
 ## Authorization
 - Enable RLS on every exposed user-owned table.
@@ -9,6 +13,15 @@ Use Supabase Auth. Require verified email before enabling sensitive sharing. Sup
 - Never rely on hidden UI controls or client-side filters.
 - Service-role keys remain server-only.
 - Household sharing is disabled until explicit membership and permission policies are implemented and tested.
+
+## Privileged transaction endpoint
+- Posted transaction and ledger tables remain SELECT-only for authenticated clients.
+- public.post_financial_transaction is an intentional, narrowly scoped SECURITY DEFINER RPC: a multi-row journal operation must be atomic while clients must not have direct journal INSERT access.
+- The function pins search_path = '', fully qualifies relations, derives identity from auth.uid(), validates owner/currency/archive status, validates category ownership/type, locks wallet rows deterministically and writes all ledger legs atomically.
+- EXECUTE is revoked from PUBLIC and anon and granted only to authenticated.
+- Supabase security advisor still warns because authenticated users can execute a SECURITY DEFINER function. This is a documented intentional exception, not a zero-warning security posture.
+- Never add direct INSERT/UPDATE/DELETE policies to posted transactions or ledger entries.
+- Future reversals must be compensating entries with their own authorization and audit tests.
 
 ## Secrets
 - Commit only .env.example with empty placeholders.
