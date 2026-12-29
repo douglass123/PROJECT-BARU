@@ -18,7 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Unit tests
@@ -59,6 +58,16 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           DEPLOY_ENV: ${{ github.event_name == 'push' && 'production' || 'preview' }}
         run: npx vercel@latest pull --yes --environment="$DEPLOY_ENV" --token="$VERCEL_TOKEN"
+      - name: Require a separate production Supabase backend
+        if: steps.credentials.outputs.ready == 'true' && github.event_name == 'push'
+        run: |
+          test -f .env.production.local || { echo "Missing Vercel Production environment variables."; exit 1; }
+          grep -q '^VITE_SUPABASE_URL=https://' .env.production.local || { echo "VITE_SUPABASE_URL is missing from Vercel Production environment."; exit 1; }
+          grep -q '^VITE_SUPABASE_PUBLISHABLE_KEY=.' .env.production.local || { echo "VITE_SUPABASE_PUBLISHABLE_KEY is missing from Vercel Production environment."; exit 1; }
+          if grep -q 'ypcrjsalrmffsgeandye' .env.production.local; then
+            echo "Production deployment blocked: the development Supabase project cannot serve production users."
+            exit 1
+          fi
       - name: Build deployment artifact
         if: steps.credentials.outputs.ready == 'true'
         env:
