@@ -29,6 +29,14 @@ export function localDateInputValue(date = new Date()): string {
   return local.toISOString().slice(0, 10);
 }
 
+export function localDayStartIso(day: string): string {
+  return new Date(day + "T00:00:00").toISOString();
+}
+
+export function localDayEndIso(day: string): string {
+  return new Date(day + "T23:59:59.999").toISOString();
+}
+
 export function periodEndDate(start: string, period: "weekly" | "monthly" | "yearly"): string {
   const date = new Date(start + "T00:00:00.000Z");
   if (Number.isNaN(date.getTime())) throw new Error("Tanggal awal tidak valid.");
