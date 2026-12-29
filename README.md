@@ -1,40 +1,49 @@
 # UANG KAS
 
-A privacy-first personal finance workspace. This repository starts as a greenfield MVP foundation; integrations are deliberately marked unconfigured until credentials and remote resources are supplied.
+A privacy-first personal finance workspace. The repository contains a greenfield MVP with an active Supabase Free development project. It is not yet a production financial service.
 
 ## Product principles
-- The database is the source of truth for financial records.
-- Monetary values are stored as integer minor units (IDR rupiah is stored as whole rupiah).
-- No seeded or fabricated balances: a new account starts at zero.
-- Transfers between a user's own wallets are not income or expense.
-- AI suggestions never write financial records without explicit user confirmation.
-- Every user-owned table is protected by Row Level Security (RLS).
+- PostgreSQL is the source of truth for financial records.
+- Monetary values use integer minor units and BigInt; no floating-point math for posted amounts.
+- New wallets start at zero; no seeded or fabricated balances.
+- Transfers are not income or expenses.
+- Journal records are append-only from client roles; corrections use compensating reversals.
+- AI/OCR suggestions never post financial records without explicit user confirmation.
+- Every user-owned table is protected by RLS and least-privilege grants.
+- IDR, JPY and USD remain separate unless an explicit FX quote and timestamp are available.
 
 ## Stack
-- React + TypeScript + Vite (PWA-ready web client)
-- Supabase Auth, PostgreSQL, Storage and Edge Functions (remote project not yet provisioned)
-- Zod for boundary validation; Vitest for unit tests
+- React + TypeScript + Vite
+- Supabase Auth, PostgreSQL and private Storage
+- Vitest unit tests and GitHub Actions CI
+- Installable PWA shell; private financial data is not cached offline
 
-## Getting started
+## Implemented capabilities
+- Email/password Auth and recovery flow
+- Wallets, income, expense and same-currency transfers
+- Atomic, idempotent posting RPC and append-only ledger
+- Transaction reversals with inverse ledger entries
+- Categories, budgets, cashflow reports and CSV export
+- Savings goal virtual-envelope allocations and progress
+- Private receipt upload inbox (OCR is not yet connected)
+- PWA manifest, icon and application-shell service worker
+
+## Development setup
 ```bash
 npm install
 cp .env.example .env.local
 npm run dev
 ```
 
-The app can run without Supabase credentials in a clearly labelled local preview mode. No data is persisted in that mode.
+Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local. Never put a service-role/secret key or provider API key in a VITE_* variable.
 
-## Environment
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` after a Supabase project has been created. Never put a service-role key or provider API key in a `VITE_*` variable.
+Development Supabase project: uang-kas-dev (Free plan, Singapore). Do not reuse development credentials for production.
 
-## Project status
-- [x] Greenfield requirements and architecture baseline
-- [x] Initial React/TypeScript application shell
-- [x] Initial database migration with RLS
-- [ ] Remote Supabase project and migration deployment
-- [ ] Auth integration and server-side transaction RPC
-- [ ] Wallet and transaction workflows
-- [ ] Automated CI, E2E and security verification
-- [ ] Production deployment
+## Verification
+- SQL integration scripts under supabase/tests/ are run against the development project with synthetic fixtures and rollback.
+- Supabase Security Advisor currently returns zero lints.
+- GitHub Actions runs unit tests and production build.
+- Concurrency races, browser E2E, hosted Auth redirects and deployment are still release gates.
 
-See [docs/](docs/) for requirements, architecture, security and release plans.
+## Roadmap
+See [docs/ROADMAP_PHASES_5_14.md](docs/ROADMAP_PHASES_5_14.md), [implementation status](docs/IMPLEMENTATION_STATUS.md), [security model](docs/SECURITY_MODEL.md) and [financial engine specification](docs/FINANCIAL_ENGINE_SPECIFICATION.md).
