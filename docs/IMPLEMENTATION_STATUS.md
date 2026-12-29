@@ -82,6 +82,7 @@ Updated: 2026-12-29
 ## Phase 9 — Receipt intelligence
 - [x] Add private receipts bucket with per-user upload/read/delete Storage policies.
 - [x] Add receipt metadata table with RLS and least-privilege grants.
+- [x] Guard receipt-to-transaction links so a receipt cannot reference another user's transaction.
 - [x] Add camera/file upload inbox with 5 MB limit.
 - [x] Receipt security integration test passes.
 - [ ] OCR provider integration, extraction confidence, review/correction UI and explicit post-to-ledger confirmation.
