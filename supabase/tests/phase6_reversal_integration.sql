@@ -9,6 +9,10 @@ values
  ('77777777-aaaa-4777-8777-777777777777','77777777-7777-4777-8777-777777777777','Reversal A','IDR',0),
  ('77777777-bbbb-4777-8777-777777777777','77777777-7777-4777-8777-777777777777','Reversal B','IDR',0),
  ('88888888-aaaa-4888-8888-888888888888','88888888-8888-4888-8888-888888888888','Other owner','IDR',0);
+insert into public.financial_transactions(user_id,kind,amount_minor,currency,destination_wallet_id,description,occurred_at,idempotency_key,request_hash)
+values ('88888888-8888-4888-8888-888888888888','income',100,'IDR','88888888-aaaa-4888-8888-888888888888','other owner income',now(),'phase6-other-owner','fixture-hash');
+insert into public.ledger_entries(user_id,transaction_id,wallet_id,signed_amount_minor)
+select '88888888-8888-4888-8888-888888888888',id,'88888888-aaaa-4888-8888-888888888888',100 from public.financial_transactions where idempotency_key='phase6-other-owner';
 
 set local role authenticated;
 set local request.jwt.claim.sub='77777777-7777-4777-8777-777777777777';
@@ -44,7 +48,7 @@ begin
 
  begin
   perform public.reverse_financial_transaction(
-   (select id from public.financial_transactions where idempotency_key='phase6-income-key-01'),
+   (select id from public.financial_transactions where idempotency_key='phase6-other-owner'),
    'cross-user attempt','phase6-cross-user-key');
   raise exception 'Unexpected ownership result';
  exception when sqlstate '22023' then null; end;
