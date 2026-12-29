@@ -9,11 +9,18 @@ values
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/a.jpg','a.jpg','image/jpeg',1024),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','cccccccc-cccc-4ccc-8ccc-cccccccccccc/b.jpg','b.jpg','image/jpeg',2048);
 
-do $
+do $$
 declare v_public boolean; v_limit bigint; v_policy_count integer;
 begin
+ select b.public into v_public from storage.buckets b where b.id='receipts';
+ select b.file_size_limit into v_limit from storage.buckets b where b.id='receipts';
+ if v_public is distinct from false then raise exception 'Receipt bucket must be private'; end if;
+ if v_limit<>5242880 then raise exception 'Receipt bucket file limit must be 5 MB'; end if;
+ select count(*) into v_policy_count from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace ns on ns.oid=c.relnamespace
+ where ns.nspname='storage' and c.relname='objects' and p.polname in ('receipt_objects_upload_own','receipt_objects_read_own','receipt_objects_delete_own');
+ if v_policy_count<>3 then raise exception 'Expected three receipt storage policies, found %',v_policy_count; end if;
+end $$;
 
-end $;
 set local role authenticated;
 set local request.jwt.claim.sub='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 do $$
@@ -31,13 +38,6 @@ begin
  if has_table_privilege('anon','public.receipt_documents','select') or has_table_privilege('anon','public.receipt_documents','insert') then
   raise exception 'anon has access to receipt metadata';
  end if;
- select b.public into v_public from storage.buckets b where b.id='receipts';
- select b.file_size_limit into v_limit from storage.buckets b where b.id='receipts';
- if v_public is distinct from false then raise exception 'Receipt bucket must be private'; end if;
- if v_limit<>5242880 then raise exception 'Receipt bucket file limit must be 5 MB'; end if;
- select count(*) into v_policy_count from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace ns on ns.oid=c.relnamespace
- where ns.nspname='storage' and c.relname='objects' and p.polname in ('receipt_objects_upload_own','receipt_objects_read_own','receipt_objects_delete_own');
- if v_policy_count<>3 then raise exception 'Expected three receipt storage policies, found %',v_policy_count; end if;
 end $$;
 rollback;
 select 'phase9_receipt_security: PASS' as test_result;
