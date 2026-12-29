@@ -1,4 +1,4 @@
-# Security Model (v0.2)
+# Security Model (v0.3)
 
 ## Authentication
 - Supabase Auth email/password; hosted environments should require email confirmation.
@@ -13,6 +13,8 @@
 - Hidden UI controls and client-side filters are not security boundaries.
 - Service-role keys remain server-only.
 - Household sharing is disabled until explicit membership and permission policies are implemented and tested.
+- `budget_spending_summary` is a `security_invoker=true` view, so underlying budgets and transaction RLS applies to the caller. SELECT is granted to `authenticated` only; `anon` has no access.
+- Budget category trigger validates an expense category belonging to the budget owner or a shared system category. Its helper function has EXECUTE revoked from PUBLIC, anon and authenticated; it is invoked only by the PostgreSQL trigger.
 
 ## Privileged transaction endpoint
 - Authenticated clients have SELECT-only SQL privileges on financial_transactions and ledger_entries. Direct INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER privileges are revoked from PUBLIC, anon and authenticated.
