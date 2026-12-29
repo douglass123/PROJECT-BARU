@@ -52,22 +52,22 @@ Updated: 2026-12-29
 ## Phase 5 — Quality and security (in progress)
 - [x] Verify category seed count, RLS flags, security-invoker view option, view grants, trigger attachment and trigger-helper grants.
 - [x] Verify transaction and ledger direct client write privileges remain revoked.
-- [ ] Two-user RLS integration tests across all user-owned tables.
-- [ ] Idempotency replay/mismatch, concurrent-write and transfer-conservation tests using authenticated sessions.
+- [x] Two-user isolation test for private categories, budgets and the security-invoker budget view; cross-owner budget insert rejected (`phase5_two_user_budget_rls: PASS`).
+- [x] Authenticated RPC integration test: idempotent replay, payload mismatch rejection, transfer conservation, wallet balance reconciliation, cross-owner wallet rejection, currency mismatch rejection and direct ledger insert denial (`phase5_financial_rpc_integration: PASS`).
+- [ ] Concurrent-write and simultaneous idempotency tests using two real concurrent sessions.
+- [ ] Extend two-user RLS tests to every user-owned table and every CRUD operation.
 - [ ] Browser E2E tests, dependency audit and hosted Auth redirect verification.
 
 ## Configuration
 Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in local `.env.local`. Never commit `.env.local`, service-role keys or provider secrets.
 
 ## Remaining gates
-- Two-user RLS integration tests and end-to-end financial ledger tests.
-- Idempotency/retry, concurrent-write, transfer-conservation and negative-authorization tests.
+- Concurrent-write/idempotency race tests and broader RLS tests for profiles, wallets, goals and all CRUD paths.
 - Verify email confirmation and password recovery end-to-end in the hosted Auth configuration.
-- Profile editing, category management, budget and savings-goal CRUD.
 - Browser E2E tests, dependency audit and production deployment workflow.
 - Receipt OCR, family sharing and AI forecasting only after finance-core tests pass.
 
 ## CI and deployment
-- Latest previously completed frontend CI passed unit tests and production build; verify the newest workflow after latest commits.
+- CI run 34 for the latest application code passed unit tests and production build. Later commits were documentation and SQL test fixtures.
 - No hosting provider/domain is configured.
 - No Android SDK/native packaging environment has been verified.
