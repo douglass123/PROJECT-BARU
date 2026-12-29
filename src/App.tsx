@@ -11,6 +11,7 @@ type Category = { id: string; name: string; kind: "income" | "expense"; is_syste
 type Budget = { id: string; name: string; category_id: string | null; amount_minor: number | string; currency: CurrencyCode; period: "weekly" | "monthly" | "yearly"; starts_on: string; ends_on: string | null };
 type Goal = { id: string; name: string; target_amount_minor: number | string; currency: CurrencyCode; target_date: string | null };
 type BudgetSpend = { budget_id: string; spent_minor: number | string };
+type CashflowRow = { kind: "income" | "expense"; currency: CurrencyCode; amount_minor: number | string; transaction_count: number | string };
 const currencies: CurrencyCode[] = ["IDR", "JPY", "USD"];
 type TransactionKind = "income" | "expense" | "transfer";
 
@@ -81,6 +82,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const [wallets,setWallets] = useState<Wallet[]>([]);
   const [ledger,setLedger] = useState<LedgerEntry[]>([]);
   const [transactions,setTransactions] = useState<Transaction[]>([]);
+  const [cashflowRows,setCashflowRows] = useState<CashflowRow[]>([]);
   const [categories,setCategories] = useState<Category[]>([]);
   const [budgets,setBudgets] = useState<Budget[]>([]);
   const [goals,setGoals] = useState<Goal[]>([]);
@@ -132,7 +134,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const loadData = useCallback(async () => {
     if (!supabase) return;
     setLoading(true);
-    const [wr,lr,tr,cr,br,gr,sr] = await Promise.all([
+    const [wr,lr,tr,cr,br,gr,sr,cfr] = await Promise.all([
       supabase.from("wallets").select("id,name,currency,opening_balance_minor,archived_at").order("created_at",{ascending:false}),
       supabase.from("ledger_entries").select("wallet_id,signed_amount_minor"),
       supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at").gte("occurred_at",localDayStartIso(fromDate)).lte("occurred_at",localDayEndIso(toDate)).order("occurred_at",{ascending:false}).limit(1000),
@@ -140,14 +142,15 @@ function FinanceWorkspace({ session }: { session: Session }) {
       supabase.from("budgets").select("id,name,category_id,amount_minor,currency,period,starts_on,ends_on").order("starts_on",{ascending:false}),
       supabase.from("savings_goals").select("id,name,target_amount_minor,currency,target_date").order("created_at",{ascending:false}),
       supabase.from("budget_spending_summary").select("budget_id,spent_minor"),
+      supabase.from("cashflow_daily_summary").select("kind,currency,amount_minor,transaction_count").gte("occurred_on",fromDate).lte("occurred_on",toDate),
     ]);
-    const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error;
+    const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error ?? cfr.error;
     if (error) setNotice(friendlyError(error.message));
     else {
       setWallets((wr.data??[]) as Wallet[]); setLedger((lr.data??[]) as LedgerEntry[]);
       setTransactions((tr.data??[]) as Transaction[]); setCategories((cr.data??[]) as Category[]);
       setBudgets((br.data??[]) as Budget[]); setGoals((gr.data??[]) as Goal[]);
-      setBudgetSpend(new Map((sr.data??[]).map((row:BudgetSpend)=>[row.budget_id,BigInt(row.spent_minor)])));
+      setBudgetSpend(new Map((sr.data??[]).map((row:BudgetSpend)=>[row.budget_id,BigInt(row.spent_minor)])));\n      setCashflowRows((cfr.data??[]) as CashflowRow[]);
     }
     setLoading(false);
   },[fromDate,toDate]);
@@ -161,7 +164,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const activeWallets=wallets.filter(w=>!w.archived_at);
   const eligibleWallets=activeWallets.filter(w=>w.currency===currency);
   const totalByCurrency=currencies.map(code=>({code,total:activeWallets.filter(w=>w.currency===code).reduce((sum,w)=>sum+(balances.get(w.id)??0n),0n)}));
-  const cashflow=useMemo(()=>summarizeCashflow(transactions),[transactions]);
+  const cashflow=useMemo(()=>summarizeCashflow(cashflowRows),[cashflowRows]);
   const visibleTransactions=transactions.filter(t=>(kindFilter==="all"||t.kind===kindFilter)&&(currencyFilter==="all"||t.currency===currencyFilter));
   const categoryById=useMemo(()=>new Map(categories.map(c=>[c.id,c.name])),[categories]);
   const availableTransactionCategories=categories.filter(c=>c.kind===kind&&(c.is_system||c.user_id===user.id));
