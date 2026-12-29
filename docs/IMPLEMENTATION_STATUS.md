@@ -69,6 +69,6 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in local `.env.local
 - Receipt OCR, family sharing and AI forecasting only after finance-core tests pass.
 
 ## CI and deployment
-- CI run 34 for the latest application code passed unit tests and production build. Later commits were documentation and SQL test fixtures.
+- CI run 51 for the cashflow aggregate integration passed unit tests and production build. SQL integration scripts were also executed against the development database and returned PASS.
 - No hosting provider/domain is configured.
 - No Android SDK/native packaging environment has been verified.
