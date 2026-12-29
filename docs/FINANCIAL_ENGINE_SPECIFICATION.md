@@ -1,28 +1,45 @@
-# Financial Engine Specification (v0.1)
+# Financial Engine Specification (v0.2)
 
 ## Supported operations
 - Income: credits one wallet.
 - Expense: debits one wallet.
 - Transfer: debits source and credits destination, same owner and currency.
-- Reversal: compensating entries referencing the original transaction.
+- Reversal: planned compensating entries referencing original transaction; not yet exposed.
+
+## Implemented RPC contract
+Call `supabase.rpc("post_financial_transaction", {...})`:
+- `p_kind`: `income`, `expense` or `transfer`.
+- `p_amount_minor`: positive integer serialized as a decimal string.
+- `p_currency`: IDR, JPY or USD.
+- `p_source_wallet_id`: required for expense and transfer.
+- `p_destination_wallet_id`: required for income and transfer.
+- `p_category_id`: optional; if supplied, must belong to the user or be a system category and match the operation.
+- `p_description`: optional, maximum 500 characters.
+- `p_occurred_at`: timestamp; keep stable across retries.
+- `p_idempotency_key`: 8–128 characters; reuse for a retry of the same operation.
+
+The RPC returns the transaction UUID. Repeating the same key and same payload returns the original UUID; reusing the key with a different payload raises a conflict.
 
 ## Invariants
-1. Amount must be a positive integer within BIGINT bounds.
-2. Currency is an uppercase ISO 4217 code.
+1. Amount is a positive integer within BIGINT bounds.
+2. MVP currencies are IDR, JPY and USD.
 3. Wallet owner must equal authenticated user.
-4. Source/destination wallets must belong to the same user.
+4. Source/destination wallets must belong to the same user and be active.
 5. Transfer source and destination must differ and share currency.
-6. Repeated idempotency key for the same user returns the original result or a conflict; it never duplicates entries.
+6. Repeated idempotency key for same user returns original result; mismatched payload is rejected.
 7. Posted ledger entries cannot be updated or deleted by the client.
-8. A correction is a new reversal/adjustment, not mutation of history.
-9. Available balance is derived from ledger entries; cached balances, if introduced, are rebuildable.
-10. All legs of a transaction commit or roll back atomically.
+8. Corrections use compensating entries, not mutation of history.
+9. Wallet balance = opening balance + sum(signed ledger entries).
+10. All transaction legs commit or roll back atomically.
 
 ## Precision
-Do not use JavaScript Number for arbitrary monetary calculations. Parse validated decimal strings into integer minor units using BigInt or a decimal library. Serialize BIGINT values as strings at JSON boundaries when needed.
+Never use JavaScript Number for arbitrary monetary calculations. Parse decimal strings into integer minor units with BigInt. Serialize PostgreSQL BIGINT values as strings at JSON boundaries.
 
-## Reconciliation
-For each wallet, balance = opening balance + sum(signed ledger entries). Transfers must conserve value across the two wallets. Reports must clearly separate income, expenses and transfers.
+## Ledger signs
+- Income: positive entry on destination wallet.
+- Expense: negative entry on source wallet.
+- Transfer: equal-and-opposite entries on source and destination wallets.
+- Transfers are not income or expenses in reports.
 
 ## Failure handling
-Validation failures are actionable and do not partially write. Network retries reuse the same idempotency key. Unknown write outcome is reconciled by querying that key before retrying.
+Validation failures do not partially write. Network retries reuse the same idempotency key and payload. Unknown write outcomes are reconciled by querying the key before retrying.
