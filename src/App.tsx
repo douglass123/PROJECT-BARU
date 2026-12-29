@@ -81,7 +81,8 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const monthStart = today.slice(0, 8) + "01";
   const [wallets,setWallets] = useState<Wallet[]>([]);
   const [ledger,setLedger] = useState<LedgerEntry[]>([]);
-  const [transactions,setTransactions] = useState<Transaction[]>([]);\n  const [reversedTransactionIds,setReversedTransactionIds] = useState<Set<string>>(new Set());
+  const [transactions,setTransactions] = useState<Transaction[]>([]);
+  const [reversedTransactionIds,setReversedTransactionIds] = useState<Set<string>>(new Set());
   const [cashflowRows,setCashflowRows] = useState<CashflowRow[]>([]);
   const [categories,setCategories] = useState<Category[]>([]);
   const [budgets,setBudgets] = useState<Budget[]>([]);
@@ -142,7 +143,8 @@ function FinanceWorkspace({ session }: { session: Session }) {
       supabase.from("budgets").select("id,name,category_id,amount_minor,currency,period,starts_on,ends_on").order("starts_on",{ascending:false}),
       supabase.from("savings_goals").select("id,name,target_amount_minor,currency,target_date").order("created_at",{ascending:false}),
       supabase.from("budget_spending_summary").select("budget_id,spent_minor"),
-      supabase.from("cashflow_daily_summary").select("kind,currency,amount_minor,transaction_count").gte("occurred_on",fromDate).lte("occurred_on",toDate),\n      supabase.from("financial_transactions").select("reversal_of_transaction_id").not("reversal_of_transaction_id","is",null),
+      supabase.from("cashflow_daily_summary").select("kind,currency,amount_minor,transaction_count").gte("occurred_on",fromDate).lte("occurred_on",toDate),
+      supabase.from("financial_transactions").select("reversal_of_transaction_id").not("reversal_of_transaction_id","is",null),
     ]);
     const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error ?? cfr.error ?? rr.error;
     if (error) setNotice(friendlyError(error.message));
@@ -151,7 +153,8 @@ function FinanceWorkspace({ session }: { session: Session }) {
       setTransactions((tr.data??[]) as Transaction[]); setCategories((cr.data??[]) as Category[]);
       setBudgets((br.data??[]) as Budget[]); setGoals((gr.data??[]) as Goal[]);
       setBudgetSpend(new Map((sr.data??[]).map((row:BudgetSpend)=>[row.budget_id,BigInt(row.spent_minor)])));
-      setCashflowRows((cfr.data??[]) as CashflowRow[]);\n      setReversedTransactionIds(new Set((rr.data??[]).map((row:{reversal_of_transaction_id:string|null})=>row.reversal_of_transaction_id).filter((id:string|null):id is string=>Boolean(id))));
+      setCashflowRows((cfr.data??[]) as CashflowRow[]);
+      setReversedTransactionIds(new Set((rr.data??[]).map((row:{reversal_of_transaction_id:string|null})=>row.reversal_of_transaction_id).filter((id:string|null):id is string=>Boolean(id))));
     }
     setLoading(false);
   },[fromDate,toDate]);
