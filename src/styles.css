@@ -101,3 +101,5 @@
 .edit-form .row-actions{justify-content:flex-start}
 .secondary-button{background:#d9d0bf;color:var(--ink)}
 .secondary-button:hover{background:#c9bda9;color:var(--ink)}
+
+.reversal-button{font-size:17px;border:1px solid var(--line);margin-left:4px}.reversal-status{font:8px 'DM Mono',monospace;letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);padding:4px 5px;white-space:nowrap}.transaction-row{gap:10px}.transaction-row>div{min-width:0;flex:1}
