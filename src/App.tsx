@@ -6,7 +6,7 @@ import { budgetUsagePercent, localDateInputValue, localDayEndIso, localDayStartI
 
 type Wallet = { id: string; name: string; currency: CurrencyCode; opening_balance_minor: number | string; archived_at: string | null };
 type LedgerEntry = { wallet_id: string; signed_amount_minor: number | string };
-type Transaction = { id: string; kind: "income" | "expense" | "transfer" | "reversal"; amount_minor: number | string; currency: CurrencyCode; description: string | null; category_id: string | null; occurred_at: string };
+type Transaction = { id: string; kind: "income" | "expense" | "transfer" | "reversal"; amount_minor: number | string; currency: CurrencyCode; description: string | null; category_id: string | null; occurred_at: string; reversal_of_transaction_id: string | null };
 type Category = { id: string; name: string; kind: "income" | "expense"; is_system: boolean; user_id: string | null };
 type Budget = { id: string; name: string; category_id: string | null; amount_minor: number | string; currency: CurrencyCode; period: "weekly" | "monthly" | "yearly"; starts_on: string; ends_on: string | null };
 type Goal = { id: string; name: string; target_amount_minor: number | string; currency: CurrencyCode; target_date: string | null };
@@ -81,7 +81,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const monthStart = today.slice(0, 8) + "01";
   const [wallets,setWallets] = useState<Wallet[]>([]);
   const [ledger,setLedger] = useState<LedgerEntry[]>([]);
-  const [transactions,setTransactions] = useState<Transaction[]>([]);
+  const [transactions,setTransactions] = useState<Transaction[]>([]);\n  const [reversedTransactionIds,setReversedTransactionIds] = useState<Set<string>>(new Set());
   const [cashflowRows,setCashflowRows] = useState<CashflowRow[]>([]);
   const [categories,setCategories] = useState<Category[]>([]);
   const [budgets,setBudgets] = useState<Budget[]>([]);
@@ -134,24 +134,24 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const loadData = useCallback(async () => {
     if (!supabase) return;
     setLoading(true);
-    const [wr,lr,tr,cr,br,gr,sr,cfr] = await Promise.all([
+    const [wr,lr,tr,cr,br,gr,sr,cfr,rr] = await Promise.all([
       supabase.from("wallets").select("id,name,currency,opening_balance_minor,archived_at").order("created_at",{ascending:false}),
       supabase.from("ledger_entries").select("wallet_id,signed_amount_minor"),
-      supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at").gte("occurred_at",localDayStartIso(fromDate)).lte("occurred_at",localDayEndIso(toDate)).order("occurred_at",{ascending:false}).limit(1000),
+      supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at,reversal_of_transaction_id").gte("occurred_at",localDayStartIso(fromDate)).lte("occurred_at",localDayEndIso(toDate)).order("occurred_at",{ascending:false}).limit(1000),
       supabase.from("categories").select("id,name,kind,is_system,user_id").order("is_system",{ascending:false}).order("name"),
       supabase.from("budgets").select("id,name,category_id,amount_minor,currency,period,starts_on,ends_on").order("starts_on",{ascending:false}),
       supabase.from("savings_goals").select("id,name,target_amount_minor,currency,target_date").order("created_at",{ascending:false}),
       supabase.from("budget_spending_summary").select("budget_id,spent_minor"),
-      supabase.from("cashflow_daily_summary").select("kind,currency,amount_minor,transaction_count").gte("occurred_on",fromDate).lte("occurred_on",toDate),
+      supabase.from("cashflow_daily_summary").select("kind,currency,amount_minor,transaction_count").gte("occurred_on",fromDate).lte("occurred_on",toDate),\n      supabase.from("financial_transactions").select("reversal_of_transaction_id").not("reversal_of_transaction_id","is",null),
     ]);
-    const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error ?? cfr.error;
+    const error = wr.error ?? lr.error ?? tr.error ?? cr.error ?? br.error ?? gr.error ?? sr.error ?? cfr.error ?? rr.error;
     if (error) setNotice(friendlyError(error.message));
     else {
       setWallets((wr.data??[]) as Wallet[]); setLedger((lr.data??[]) as LedgerEntry[]);
       setTransactions((tr.data??[]) as Transaction[]); setCategories((cr.data??[]) as Category[]);
       setBudgets((br.data??[]) as Budget[]); setGoals((gr.data??[]) as Goal[]);
       setBudgetSpend(new Map((sr.data??[]).map((row:BudgetSpend)=>[row.budget_id,BigInt(row.spent_minor)])));
-      setCashflowRows((cfr.data??[]) as CashflowRow[]);
+      setCashflowRows((cfr.data??[]) as CashflowRow[]);\n      setReversedTransactionIds(new Set((rr.data??[]).map((row:{reversal_of_transaction_id:string|null})=>row.reversal_of_transaction_id).filter((id:string|null):id is string=>Boolean(id))));
     }
     setLoading(false);
   },[fromDate,toDate]);
@@ -182,6 +182,19 @@ function FinanceWorkspace({ session }: { session: Session }) {
       const {error}=await supabase.rpc("post_financial_transaction",{p_kind:kind,p_amount_minor:minor.toString(),p_currency:currency,p_source_wallet_id:source,p_destination_wallet_id:destination,p_category_id:kind==="transfer"?null:transactionCategory||null,p_description:description.trim()||null,p_occurred_at:new Date().toISOString(),p_idempotency_key:crypto.randomUUID()});
       if(error)throw error;setAmount("");setDescription("");setTransactionCategory("");setNotice("Transaksi tersimpan. Ledger diperbarui secara atomik.");await loadData();
     }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Transaksi gagal disimpan."));}finally{setBusy(false);}
+  }
+  async function reverseTransaction(t:Transaction){
+    if(!supabase||t.kind==="reversal"||reversedTransactionIds.has(t.id))return;
+    const reason=window.prompt("Alasan koreksi/pembatalan transaksi (opsional):");
+    if(reason===null)return;
+    setBusy(true);setNotice("");
+    try{
+      const {error}=await supabase.rpc("reverse_financial_transaction",{p_original_transaction_id:t.id,p_reason:reason.trim()||null,p_idempotency_key:crypto.randomUUID()});
+      if(error)throw error;
+      setNotice("Transaksi dibalik melalui reversal. Catatan asli tetap tersimpan dan ledger dikoreksi dengan entri baru.");
+      await loadData();
+    }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Reversal gagal."));}
+    finally{setBusy(false);}
   }
   async function createCategory(e:FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setNotice("");const {error}=await supabase.from("categories").insert({user_id:user.id,name:categoryName.trim(),kind:categoryKind,is_system:false});if(error)setNotice(friendlyError(error.message));else{setCategoryName("");setNotice("Kategori pribadi berhasil dibuat.");await loadData();}setBusy(false);}
   async function saveCategory(e:FormEvent,id:string){e.preventDefault();if(!supabase)return;setBusy(true);const {error}=await supabase.from("categories").update({name:editCategoryName.trim()}).eq("id",id);if(error)setNotice(friendlyError(error.message));else{setEditingCategory(null);setNotice("Kategori diperbarui.");await loadData();}setBusy(false);}
@@ -221,7 +234,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
         <article className="panel-card"><div className="panel-head"><h3>Wallet portfolio</h3><span className="subtle">ZERO-OPENING BALANCE</span></div><form className="inline-form" onSubmit={createWallet}><input value={walletName} onChange={e=>setWalletName(e.target.value)} required maxLength={80} placeholder="Nama wallet"/><select value={walletCurrency} onChange={e=>setWalletCurrency(e.target.value as CurrencyCode)}>{currencies.map(c=><option key={c}>{c}</option>)}</select><button className="small-button" disabled={busy}>+ Add</button></form>
           <div className="wallet-list">{activeWallets.map(w=><div className="wallet-row" key={w.id}><div><strong>{w.name}</strong><small>{w.currency} · Opening balance zero</small></div><b>{formatMoney(balances.get(w.id)??0n,w.currency)}</b></div>)}{!activeWallets.length&&<p className="muted-copy">Belum ada wallet. Buat wallet pertama.</p>}</div></article>
         <article className="panel-card" id="transactions"><div className="eyebrow">POSTED THROUGH ATOMIC RPC</div><h3>New transaction</h3><form className="transaction-form" onSubmit={postTransaction}>
-          <label>Jenis<select value={kind} onChange={e=>{setKind(e.target.value as TransactionKind);setTransactionCategory("");}}><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer</option></select></label>
+          <label>Jenis<select value={kind} onChange={e=>{setKind(e.target.value as TransactionKind);setTransactionCategory("");}}><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer</option><option value="reversal">Reversal</option></select></label>
           <div className="form-pair"><label>Nominal<input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder={currency==="USD"?"0.00":"0"} required/></label><label>Mata uang<select value={currency} onChange={e=>{setCurrency(e.target.value as CurrencyCode);setSourceId("");setDestinationId("");}}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
           {kind!=="income"&&<label>Wallet sumber<select value={sourceId} onChange={e=>setSourceId(e.target.value)} required><option value="">Pilih wallet</option>{eligibleWallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
           {kind!=="expense"&&<label>Wallet tujuan<select value={destinationId} onChange={e=>setDestinationId(e.target.value)} required><option value="">Pilih wallet</option>{eligibleWallets.filter(w=>kind!=="transfer"||w.id!==sourceId).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
@@ -250,7 +263,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
 
       <article className="panel-card activity-panel"><div className="panel-head"><div><div className="eyebrow">AUDIT TRAIL</div><h3>Transaction history</h3></div><span className="subtle">{visibleTransactions.length} RECORDS</span></div>
         <div className="history-filters"><label>Jenis<select value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="all">Semua</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select></label><label>Mata uang<select value={currencyFilter} onChange={e=>setCurrencyFilter(e.target.value)}><option value="all">Semua</option>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
-        <div className="transaction-list">{visibleTransactions.map(t=><div className="transaction-row" key={t.id}><div><strong>{t.description||categoryById.get(t.category_id??"")||(t.kind==="income"?"Pemasukan":t.kind==="expense"?"Pengeluaran":"Transfer")}</strong><small>{new Date(t.occurred_at).toLocaleString("id-ID")} · {t.kind} · {categoryById.get(t.category_id??"")??"Tanpa kategori"}</small></div><b className={t.kind==="expense"?"negative":t.kind==="income"?"positive":""}>{t.kind==="expense"?"−":t.kind==="income"?"+":"↔"} {formatMoney(BigInt(t.amount_minor),t.currency)}</b></div>)}{!visibleTransactions.length&&<p className="muted-copy">Tidak ada transaksi pada rentang dan filter ini.</p>}</div>
+        <div className="transaction-list">{visibleTransactions.map(t=><div className="transaction-row" key={t.id}><div><strong>{t.description||categoryById.get(t.category_id??"")||(t.kind==="income"?"Pemasukan":t.kind==="expense"?"Pengeluaran":t.kind==="reversal"?"Koreksi transaksi":"Transfer")}</strong><small>{new Date(t.occurred_at).toLocaleString("id-ID")} · {t.kind} · {categoryById.get(t.category_id??"")??"Tanpa kategori"}</small></div><b className={t.kind==="expense"?"negative":t.kind==="income"?"positive":""}>{t.kind==="expense"?"−":t.kind==="income"?"+":t.kind==="reversal"?"↶":"↔"} {formatMoney(BigInt(t.amount_minor),t.currency)}</b>{t.kind!=="reversal"?(reversedTransactionIds.has(t.id)?<span className="reversal-status">DIBALIK</span>:<button className="icon-button reversal-button" disabled={busy} onClick={()=>void reverseTransaction(t)} aria-label={"Balik transaksi "+t.id} title="Buat reversal">↶</button>):<span className="reversal-status">REVERSAL</span>}</div>)}{!visibleTransactions.length&&<p className="muted-copy">Tidak ada transaksi pada rentang dan filter ini.</p>}</div>
       </article>
       <footer>UANG KAS <span>·</span> PRIVATE BY DESIGN <span>·</span> FINANCE CORE 0.3</footer>
     </section>
