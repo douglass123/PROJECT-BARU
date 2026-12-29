@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { formatMoney, parseMoney, type CurrencyCode } from "./lib/money";
+import { toCsv } from "./lib/csv";
 import { budgetUsagePercent, localDateInputValue, localDayEndIso, localDayStartIso, periodEndDate, summarizeCashflow } from "./lib/finance";
 
 type Wallet = { id: string; name: string; currency: CurrencyCode; opening_balance_minor: number | string; archived_at: string | null };
@@ -201,6 +202,36 @@ function FinanceWorkspace({ session }: { session: Session }) {
       if(error)throw error;setAmount("");setDescription("");setTransactionCategory("");setNotice("Transaksi tersimpan. Ledger diperbarui secara atomik.");await loadData();
     }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Transaksi gagal disimpan."));}finally{setBusy(false);}
   }
+  async function exportTransactionsCsv(){
+    if(!supabase)return;
+    setBusy(true);setNotice("");
+    try{
+      const exported:Transaction[]=[];
+      for(let offset=0;;offset+=1000){
+        let query=supabase.from("financial_transactions").select("id,kind,amount_minor,currency,description,category_id,occurred_at,reversal_of_transaction_id")
+          .gte("occurred_at",localDayStartIso(fromDate)).lte("occurred_at",localDayEndIso(toDate));
+        if(kindFilter!=="all")query=query.eq("kind",kindFilter);
+        if(currencyFilter!=="all")query=query.eq("currency",currencyFilter);
+        const {data,error}=await query.order("occurred_at",{ascending:false}).range(offset,offset+999);
+        if(error)throw error;
+        const page=(data??[]) as Transaction[];
+        exported.push(...page);
+        if(page.length<1000)break;
+      }
+      const rows=[
+        ["occurred_at_iso","kind","currency","amount_minor","description","category","transaction_id","reversal_of_transaction_id"],
+        ...exported.map(t=>[t.occurred_at,t.kind,t.currency,String(t.amount_minor),t.description??"",categoryById.get(t.category_id??"")??"",t.id,t.reversal_of_transaction_id??""])
+      ];
+      const csv="\uFEFF"+toCsv(rows);
+      const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;link.download="uang-kas-transactions-"+fromDate+"-to-"+toDate+".csv";
+      document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      setNotice("CSV berhasil dibuat: "+exported.length+" transaksi sesuai rentang dan filter.");
+    }catch(error){setNotice(friendlyError(error instanceof Error?error.message:"Ekspor CSV gagal."));}
+    finally{setBusy(false);}
+  }
   async function reverseTransaction(t:Transaction){
     if(!supabase||t.kind==="reversal"||reversedTransactionIds.has(t.id))return;
     const reason=window.prompt("Alasan koreksi/pembatalan transaksi (opsional):");
@@ -296,7 +327,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
       </section>
 
       <article className="panel-card activity-panel"><div className="panel-head"><div><div className="eyebrow">AUDIT TRAIL</div><h3>Transaction history</h3></div><span className="subtle">{visibleTransactions.length} RECORDS</span></div>
-        <div className="history-filters"><label>Jenis<select value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="all">Semua</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select></label><label>Mata uang<select value={currencyFilter} onChange={e=>setCurrencyFilter(e.target.value)}><option value="all">Semua</option>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
+        <div className="history-filters"><label>Jenis<select value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="all">Semua</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select></label><label>Mata uang<select value={currencyFilter} onChange={e=>setCurrencyFilter(e.target.value)}><option value="all">Semua</option>{currencies.map(c=><option key={c}>{c}</option>)}</select></label><button className="small-button export-button" type="button" onClick={()=>void exportTransactionsCsv()} disabled={busy}>Export CSV</button></div>
         <div className="transaction-list">{visibleTransactions.map(t=><div className="transaction-row" key={t.id}><div><strong>{t.description||categoryById.get(t.category_id??"")||(t.kind==="income"?"Pemasukan":t.kind==="expense"?"Pengeluaran":t.kind==="reversal"?"Koreksi transaksi":"Transfer")}</strong><small>{new Date(t.occurred_at).toLocaleString("id-ID")} · {t.kind} · {categoryById.get(t.category_id??"")??"Tanpa kategori"}</small></div><b className={t.kind==="expense"?"negative":t.kind==="income"?"positive":""}>{t.kind==="expense"?"−":t.kind==="income"?"+":t.kind==="reversal"?"↶":"↔"} {formatMoney(BigInt(t.amount_minor),t.currency)}</b>{t.kind!=="reversal"?(reversedTransactionIds.has(t.id)?<span className="reversal-status">DIBALIK</span>:<button className="icon-button reversal-button" disabled={busy} onClick={()=>void reverseTransaction(t)} aria-label={"Balik transaksi "+t.id} title="Buat reversal">↶</button>):<span className="reversal-status">REVERSAL</span>}</div>)}{!visibleTransactions.length&&<p className="muted-copy">Tidak ada transaksi pada rentang dan filter ini.</p>}</div>
       </article>
       <footer>UANG KAS <span>·</span> PRIVATE BY DESIGN <span>·</span> FINANCE CORE 0.3</footer>
