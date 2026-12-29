@@ -118,3 +118,13 @@ Updated: 2026-12-29
 - Offline draft encryption and sync conflict strategy.
 - Family, AI and FX features require separate security designs and provider decisions.
 - Production environment, backup restore drill, monitoring, privacy and account deletion policy.
+
+## UX and allocation guidance — 2026-12-29
+- [x] Refresh the workspace visual layer to a tactical dark finance-terminal direction with responsive overrides and reduced-motion support.
+- [x] Add a visible three-priority allocation illustration, calculated with integer arithmetic and separated by currency.
+- [x] Clearly label the 50 / 20 / 30 split as starter guidance, not AI, not a universal rule, and not an executed allocation.
+- [x] Document the UI system, recommendation evidence hierarchy, AI safeguards and UX acceptance criteria in docs/UX_FINANCE_RECOMMENDATION_SPEC.md.
+- [x] Document live schema snapshot and backend gaps for OCR, Family Finance, AI, FX, offline and production in docs/DATABASE_BACKEND_GAP_ANALYSIS.md.
+- [ ] Make allocation percentages user-configurable and persist preferences only after a dedicated RLS migration and tests.
+- [ ] Add monthly comparison charts, accessible chart descriptions, settings screens and modal-based destructive confirmations.
+
