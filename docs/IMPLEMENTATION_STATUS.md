@@ -3,64 +3,50 @@
 Updated: 2026-12-29
 
 ## Phase 2 — Requirements and architecture
-- [x] Product requirements and prioritized scope
-- [x] Modular-monolith architecture and trust boundaries
-- [x] Financial ledger invariants and money precision rules
-- [x] AI safety and data-minimization principles
-- [x] Security model and release gates
-- [x] Editorial-brutalist design tokens
+- [x] Product requirements, architecture, financial invariants, AI safety and design tokens
 
-## Phase 3 — Greenfield foundation
-- [x] React + TypeScript + Vite app shell
-- [x] Responsive editorial-brutalist dashboard
-- [x] Supabase browser client using publishable key
-- [x] BigInt money parsing and formatting helpers
-- [x] Unit tests for money utilities
-- [x] Initial PostgreSQL schema and per-user RLS baseline
-- [x] GitHub Actions CI workflow
-- [x] Supabase Free development project provisioned in Singapore
-- [x] Initial schema and security-hardening migrations applied
-- [x] RLS enabled on all seven public tables
+## Phase 3 — Greenfield foundation and finance core
+- [x] React + TypeScript + Vite app and responsive editorial-brutalist UI
+- [x] Supabase browser client uses publishable key only
+- [x] BigInt money parsing/formatting and unit tests
+- [x] Supabase Free development project in Singapore
+- [x] Seven-table PostgreSQL schema with RLS enabled on all seven tables
 - [x] Email/password signup, login, logout, reset-email request and password update from recovery session
 - [x] Wallet creation with zero opening balance
-- [x] Atomic transaction RPC for income, expense and same-currency transfer
-- [x] Idempotency key and payload fingerprint checks
-- [x] Wallet ownership, archive-state and currency validation in RPC
-- [x] Append-only ledger write path for posted transactions
+- [x] Income, expense and same-currency transfer through atomic RPC
+- [x] Idempotency key + request fingerprint validation
+- [x] Wallet ownership, active-state, currency and category validation
+- [x] Direct INSERT/UPDATE/DELETE/TRUNCATE privileges revoked from client roles on transaction and ledger tables
+- [x] Authenticated clients retain SELECT access; RPC is the sole supported journal write path
 
 ## Verified database state
-- Project: `uang-kas-dev` (`ypcrjsalrmffsgeandye`)
-- Region: `ap-southeast-1` (Singapore); provisioned as Free.
-- Seven public tables exist and RLS is enabled on all seven.
-- `post_financial_transaction` exists as SECURITY DEFINER with empty search_path.
-- EXECUTE is denied to PUBLIC and anon; granted to authenticated only.
-- RPC validates auth.uid(), input, wallet ownership/currency/archive state, and category ownership/type; locks wallets in deterministic order; writes transaction + ledger legs atomically; rejects mismatched idempotency-key reuse.
-- pgcrypto is installed in the `extensions` schema and the digest function resolves.
-- Security advisor reports one warning for the intentional authenticated SECURITY DEFINER RPC. The function is the narrow write endpoint because clients must not have direct journal-table mutation access. This is documented and mitigated by explicit checks and narrow EXECUTE grants.
-- Performance advisor reports unused-index informational notices on the newly provisioned database.
+- Project: `uang-kas-dev` (`ypcrjsalrmffsgeandye`), Singapore.
+- RLS is enabled on profiles, wallets, categories, financial_transactions, ledger_entries, budgets and savings_goals.
+- `post_financial_transaction` runs with SECURITY DEFINER and empty search_path; it derives identity from auth.uid(), validates ownership and currency, locks wallets, and writes journal rows atomically.
+- EXECUTE on the RPC is revoked from PUBLIC and anon and granted to authenticated only.
+- Authenticated SQL table privileges verified: SELECT=true, INSERT=false, UPDATE=false, DELETE=false for both journal tables.
+- Security advisor reports one warning because the intentional RPC is an authenticated SECURITY DEFINER function. This is documented as a narrow privileged endpoint; do not treat the project as zero-warning.
+- Performance advisor reports unused-index informational notices on the new database.
 
 ## Frontend status
-- Auth UI supports signup, login, logout, reset-email request and password update from a recovery session.
-- Authenticated workspace supports wallet creation and income, expense and transfer posting.
-- Balances are calculated from opening balance plus signed ledger entries and displayed separately by currency.
-- Transaction history currently displays the latest eight records.
-- Category, budget and savings-goal management and FX-converted reporting are not yet implemented.
-- Signup confirmation and recovery links depend on allowed redirect URLs and Auth email configuration in Supabase Dashboard.
+- Authenticated workspace supports wallet creation, posting income/expense/transfer, currency-separated balances and latest-eight transaction history.
+- Balances are derived from opening balance + signed ledger entries.
+- Recovery links and signup confirmation require correct allowed redirect URLs and email provider settings in Supabase Dashboard.
+- Mixed-currency income/expense cards show record counts; they do not perform FX conversion.
+- Categories, budgets, savings goals, reversal workflows and FX reporting remain pending.
 
 ## Configuration
-- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in local `.env.local`.
-- Never commit `.env.local`, service-role keys or provider secrets.
-- Publishable key is public client configuration, not an admin credential.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in local `.env.local`. Never commit `.env.local`, service-role keys or provider secrets.
 
 ## Remaining gates
-- Add two-user RLS integration tests and end-to-end financial ledger tests.
-- Add idempotency/retry, concurrent-write, transfer-conservation and negative-authorization tests.
-- Configure and test email confirmation/recovery redirect URLs in Supabase Auth.
-- Add profile editing, category management, budget and savings-goal CRUD.
-- Add browser E2E tests, dependency audit and production deployment workflow.
-- Add receipt OCR, family sharing and AI forecasting only after finance core is tested.
+- Two-user RLS integration tests and end-to-end financial ledger tests.
+- Idempotency/retry, concurrent-write, transfer-conservation and negative-authorization tests.
+- Verify email confirmation and password recovery end-to-end in the hosted Auth configuration.
+- Profile editing, category management, budget and savings-goal CRUD.
+- Browser E2E tests, dependency audit and production deployment workflow.
+- Receipt OCR, family sharing and AI forecasting only after finance-core tests pass.
 
 ## CI and deployment
-- Latest GitHub Actions CI run for frontend changes passed unit tests and production build.
+- Latest previously completed frontend CI passed unit tests and production build; verify the newest workflow after latest commits.
 - No hosting provider/domain is configured.
 - No Android SDK/native packaging environment has been verified.
