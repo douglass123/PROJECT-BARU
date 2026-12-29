@@ -128,3 +128,6 @@ Updated: 2026-12-29
 - [ ] Make allocation percentages user-configurable and persist preferences only after a dedicated RLS migration and tests.
 - [ ] Add monthly comparison charts, accessible chart descriptions, settings screens and modal-based destructive confirmations.
 
+- [x] Extract the allocation arithmetic into a pure BigInt helper with remainder conservation.
+- [x] Add unit cases for normal amounts, tiny amounts, zero income and negative-value rejection.
+- [ ] Confirm the latest CI run for the helper and UI integration before calling the change verified.
