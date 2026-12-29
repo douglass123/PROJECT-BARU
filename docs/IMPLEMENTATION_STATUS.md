@@ -53,7 +53,8 @@ Updated: 2026-12-29
 - [x] Verify category seed count, RLS flags, security-invoker options and grants for budget and cashflow views, trigger attachment and trigger-helper grants.
 - [x] Verify transaction and ledger direct client write privileges remain revoked.
 - [x] Two-user isolation test for private categories, budgets and the security-invoker budget view; cross-owner budget insert rejected (`phase5_two_user_budget_rls: PASS`).
-- [x] Authenticated RPC integration test: idempotent replay, payload mismatch rejection, transfer conservation, wallet balance reconciliation, cross-owner wallet rejection, currency mismatch rejection and direct ledger insert denial.\n- [x] Verify cashflow and budget rollups against posted income, expense and transfer entries (`phase5_financial_rpc_integration: PASS`).
+- [x] Authenticated RPC integration test: idempotent replay, payload mismatch rejection, transfer conservation, wallet balance reconciliation, cross-owner wallet rejection, currency mismatch rejection and direct ledger insert denial.
+- [x] Verify cashflow and budget rollups against posted income, expense and transfer entries (`phase5_financial_rpc_integration: PASS`).
 - [ ] Concurrent-write and simultaneous idempotency tests using two real concurrent sessions.
 - [ ] Extend two-user RLS tests to every user-owned table and every CRUD operation.
 - [ ] Browser E2E tests, dependency audit and hosted Auth redirect verification.
