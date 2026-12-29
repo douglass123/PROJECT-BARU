@@ -92,3 +92,12 @@
 .history-filters select{min-width:130px}
 @media(max-width:980px){.report-grid{grid-template-columns:1fr}.planning-grid{grid-template-columns:1fr}.planning-grid .goals-card{grid-column:auto}}
 @media(max-width:560px){.report-filter{align-items:stretch}.report-filter label{flex:1;min-width:130px}.report-filter .small-button{width:100%;margin:0}.category-form{grid-template-columns:1fr 95px}.category-form button{grid-column:1/-1}.category-list{grid-template-columns:1fr}.history-filters{display:grid;grid-template-columns:1fr 1fr}.history-filters select{min-width:0;width:100%}.report-number{font-size:22px}}
+
+/* Inline edit states for Phase 4 CRUD */
+.row-actions{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.edit-inline{display:flex;align-items:center;gap:5px;width:100%}
+.edit-inline input{min-width:0;flex:1;border:1px solid var(--line);background:#fffdf8;padding:8px;font:11px 'Plus Jakarta Sans',sans-serif}
+.edit-form{padding:12px;background:#eee5d6;border:1px solid var(--line);margin:10px 0}
+.edit-form .row-actions{justify-content:flex-start}
+.secondary-button{background:#d9d0bf;color:var(--ink)}
+.secondary-button:hover{background:#c9bda9;color:var(--ink)}
