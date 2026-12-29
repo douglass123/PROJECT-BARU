@@ -13,7 +13,7 @@
 - Hidden UI controls and client-side filters are not security boundaries.
 - Service-role keys remain server-only.
 - Household sharing is disabled until explicit membership and permission policies are implemented and tested.
-- `budget_spending_summary` is a `security_invoker=true` view, so underlying budgets and transaction RLS applies to the caller. SELECT is granted to `authenticated` only; `anon` has no access.
+- `budget_spending_summary` and `cashflow_daily_summary` are `security_invoker=true` views, so underlying budgets and transaction RLS applies to the caller. SELECT is granted to `authenticated` only; `anon` has no access. The cashflow view groups by WIB day, currency and kind, and never mixes currencies.
 - Budget category trigger validates an expense category belonging to the budget owner or a shared system category. Its helper function has EXECUTE revoked from PUBLIC, anon and authenticated; it is invoked only by the PostgreSQL trigger.
 
 ## Privileged transaction endpoint
