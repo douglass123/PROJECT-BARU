@@ -150,7 +150,8 @@ function FinanceWorkspace({ session }: { session: Session }) {
       setWallets((wr.data??[]) as Wallet[]); setLedger((lr.data??[]) as LedgerEntry[]);
       setTransactions((tr.data??[]) as Transaction[]); setCategories((cr.data??[]) as Category[]);
       setBudgets((br.data??[]) as Budget[]); setGoals((gr.data??[]) as Goal[]);
-      setBudgetSpend(new Map((sr.data??[]).map((row:BudgetSpend)=>[row.budget_id,BigInt(row.spent_minor)])));\n      setCashflowRows((cfr.data??[]) as CashflowRow[]);
+      setBudgetSpend(new Map((sr.data??[]).map((row:BudgetSpend)=>[row.budget_id,BigInt(row.spent_minor)])));
+      setCashflowRows((cfr.data??[]) as CashflowRow[]);
     }
     setLoading(false);
   },[fromDate,toDate]);
