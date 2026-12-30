@@ -16,7 +16,7 @@ type BudgetSpend = { budget_id: string; spent_minor: number | string };
 type GoalBalance = { goal_id: string; saved_minor: number | string };
 type GoalAllocationEntry = { wallet_id: string; signed_amount_minor: number | string };
 type ReceiptDocument = { id: string; storage_path: string; original_filename: string; content_type: string; file_size_bytes: number; status: string; merchant_name: string | null; receipt_date: string | null; currency: CurrencyCode | null; total_minor: number | string | null; created_at: string };
-type CashflowRow = { kind: "income" | "expense"; currency: CurrencyCode; amount_minor: number | string; transaction_count: number | string };
+type CashflowRow = { occurred_on: string; kind: "income" | "expense"; currency: CurrencyCode; amount_minor: number | string; transaction_count: number | string };
 const currencies: CurrencyCode[] = ["IDR", "JPY", "USD"];
 type TransactionKind = "income" | "expense" | "transfer";
 
@@ -89,6 +89,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const [transactions,setTransactions] = useState<Transaction[]>([]);
   const [reversedTransactionIds,setReversedTransactionIds] = useState<Set<string>>(new Set());
   const [cashflowRows,setCashflowRows] = useState<CashflowRow[]>([]);
+  const [analyticsCurrency,setAnalyticsCurrency] = useState<CurrencyCode>("IDR");
   const [categories,setCategories] = useState<Category[]>([]);
   const [budgets,setBudgets] = useState<Budget[]>([]);
   const [goals,setGoals] = useState<Goal[]>([]);
@@ -158,7 +159,7 @@ function FinanceWorkspace({ session }: { session: Session }) {
       supabase.from("budgets").select("id,name,category_id,amount_minor,currency,period,starts_on,ends_on").order("starts_on",{ascending:false}),
       supabase.from("savings_goals").select("id,name,target_amount_minor,currency,target_date").order("created_at",{ascending:false}),
       supabase.from("budget_spending_summary").select("budget_id,spent_minor"),
-      supabase.from("cashflow_daily_summary").select("kind,currency,amount_minor,transaction_count").gte("occurred_on",fromDate).lte("occurred_on",toDate),
+      supabase.from("cashflow_daily_summary").select("occurred_on,kind,currency,amount_minor,transaction_count").gte("occurred_on",fromDate).lte("occurred_on",toDate),
       supabase.from("financial_transactions").select("reversal_of_transaction_id").not("reversal_of_transaction_id","is",null),
       supabase.from("savings_goal_balances").select("goal_id,saved_minor"),
       supabase.from("savings_goal_allocation_entries").select("wallet_id,signed_amount_minor"),
@@ -229,6 +230,17 @@ function FinanceWorkspace({ session }: { session: Session }) {
   const eligibleWallets=activeWallets.filter(w=>w.currency===currency);
   const totalByCurrency=currencies.map(code=>({code,total:activeWallets.filter(w=>w.currency===code).reduce((sum,w)=>sum+(balances.get(w.id)??0n),0n)}));
   const cashflow=useMemo(()=>summarizeCashflow(cashflowRows),[cashflowRows]);
+  const dailyTrend=useMemo(()=>{
+    const days=[...new Set(cashflowRows.map(row=>row.occurred_on))].sort().slice(-14);
+    const points=days.map(day=>{
+      const rows=cashflowRows.filter(row=>row.occurred_on===day&&row.currency===analyticsCurrency);
+      const income=rows.filter(row=>row.kind==="income").reduce((sum,row)=>sum+BigInt(row.amount_minor),0n);
+      const expense=rows.filter(row=>row.kind==="expense").reduce((sum,row)=>sum+BigInt(row.amount_minor),0n);
+      return {day,income,expense};
+    });
+    const max=points.reduce((value,point)=>point.income>value?point.income:point.income>point.expense?point.income:point.expense>value?point.expense:value,0n);
+    return points.map(point=>({...point,incomeHeight:max===0n?0:Number(point.income*1000n/max)/10,expenseHeight:max===0n?0:Number(point.expense*1000n/max)/10}));
+  },[cashflowRows,analyticsCurrency]);
   const reservedByWallet=useMemo(()=>{const map=new Map<string,bigint>();for(const entry of goalAllocationEntries)map.set(entry.wallet_id,(map.get(entry.wallet_id)??0n)+BigInt(entry.signed_amount_minor));return map;},[goalAllocationEntries]);
   const allocationGoal=goals.find(g=>g.id===allocationGoalId)??goals[0];
   const allocationWalletOptions=allocationGoal?activeWallets.filter(w=>w.currency===allocationGoal.currency):[];
@@ -402,6 +414,19 @@ function FinanceWorkspace({ session }: { session: Session }) {
         {currencies.map(code=>{const income=cashflow[code].income;const expense=cashflow[code].expense;const max=income>expense?income:expense;const iw=max===0n?0:Number(income*1000n/max)/10;const ew=max===0n?0:Number(expense*1000n/max)/10;return <div className="cashflow-chart-row" key={code}><div className="chart-currency">{code}</div><div className="chart-bars"><div className="chart-track"><span className="chart-bar income-bar" style={{width:iw+"%"}}/></div><div className="chart-track"><span className="chart-bar expense-bar" style={{width:ew+"%"}}/></div></div><div className="chart-values"><span>{formatMoney(income,code)}</span><span>{formatMoney(expense,code)}</span></div></div>;})}
         <p className="metric-note">Skala setiap mata uang dinormalisasi sendiri; tidak ada konversi IDR, JPY, atau USD.</p>
       </section>
+      <section className="daily-trend panel-card" aria-labelledby="daily-trend-title">
+        <div className="panel-head"><div><div className="eyebrow">DAILY LEDGER / 14-DAY WINDOW</div><h3 id="daily-trend-title">Cashflow timeline</h3></div><div className="trend-currency-switch" role="group" aria-label="Pilih mata uang grafik">{currencies.map(code=><button type="button" key={code} className={analyticsCurrency===code?"active":""} aria-pressed={analyticsCurrency===code} onClick={()=>setAnalyticsCurrency(code)}>{code}</button>)}</div></div>
+        {dailyTrend.length?<>
+          <div className="trend-summary"><div><span>INCOME TOTAL</span><strong className="positive">{formatMoney(dailyTrend.reduce((sum,p)=>sum+p.income,0n),analyticsCurrency)}</strong></div><div><span>EXPENSE TOTAL</span><strong className="negative">{formatMoney(dailyTrend.reduce((sum,p)=>sum+p.expense,0n),analyticsCurrency)}</strong></div><div><span>NET MOVEMENT</span><strong>{formatMoney(dailyTrend.reduce((sum,p)=>sum+p.income-p.expense,0n),analyticsCurrency)}</strong></div></div>
+          <div className="trend-chart" role="img" aria-label={"Grafik pemasukan dan pengeluaran harian "+analyticsCurrency+" selama "+dailyTrend.length+" hari"}>
+            {dailyTrend.map(point=><div className="trend-day" key={point.day} title={point.day+" · Income "+formatMoney(point.income,analyticsCurrency)+" · Expense "+formatMoney(point.expense,analyticsCurrency)}>
+              <div className="trend-bars"><span className="trend-bar trend-income" style={{height:Math.max(point.incomeHeight,point.income>0n?2:0)+"%"}}/><span className="trend-bar trend-expense" style={{height:Math.max(point.expenseHeight,point.expense>0n?2:0)+"%"}}/></div><small>{new Date(point.day+"T00:00:00").toLocaleDateString("id-ID",{day:"2-digit",month:"short"})}</small>
+            </div>)}
+          </div>
+          <div className="trend-legend"><span><i className="trend-income"/> Pemasukan</span><span><i className="trend-expense"/> Pengeluaran</span><small>Skala relatif per mata uang · bukan saldo gabungan</small></div>
+        </>:<div className="trend-empty">Belum ada aktivitas harian pada rentang tanggal ini.</div>}
+      </section>
+
       <section className="allocation-advisor" aria-labelledby="allocation-title">
         <div className="advisor-heading"><div><div className="eyebrow">PLANNING FRAMEWORK / TRANSPARENT MATH</div><h2 id="allocation-title">Three-priority allocation</h2><p>Kerangka awal 50 / 20 / 30 dari pemasukan pada periode terpilih. Sesuaikan persentase dengan kewajiban dan kondisi nyata.</p></div><span className="advisor-stamp">GUIDANCE<br/>NOT AI</span></div>
         <div className="allocation-grid">{currencies.map(code=>{const income=cashflow[code].income;const {primary,secondary,tertiary}=splitAllocation(income);return <article className="allocation-currency tilt-card" key={code}
