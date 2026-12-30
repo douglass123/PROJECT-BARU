@@ -212,3 +212,113 @@ input,select,textarea{color-scheme:dark}
 @media(max-width:900px){.allocation-grid{grid-template-columns:1fr}.allocation-currency{padding:14px}}
 @media(max-width:560px){.allocation-advisor{padding:16px}.advisor-heading{gap:10px}.advisor-heading h2{font-size:23px}.advisor-stamp{font-size:8px}.allocation-line{font-size:10px}.allocation-line strong{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.metric-card,.panel-card,.primary-button,.small-button,.nav-item{transition:none}}
+
+
+/* UANG KAS motion pass — inspired by open web motion patterns.
+   Reference: Motion for React (MIT), https://github.com/motiondivision/motion
+   Implemented with CSS so the finance workspace stays dependency-light. */
+@keyframes uk-rise-in{
+  from{opacity:0;transform:translate3d(0,18px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes uk-soft-in{
+  from{opacity:0;filter:blur(5px)}
+  to{opacity:1;filter:blur(0)}
+}
+@keyframes uk-orbit{
+  from{transform:rotate(45deg)}
+  to{transform:rotate(405deg)}
+}
+@keyframes uk-bar-in{
+  from{transform:scaleX(0);transform-origin:left}
+  to{transform:scaleX(1);transform-origin:left}
+}
+@keyframes uk-pulse-dot{
+  0%,100%{box-shadow:0 0 0 0 #b7f34a00}
+  50%{box-shadow:0 0 0 5px #b7f34a18}
+}
+.main-panel>.topbar,
+.main-panel>.hero-balance,
+.main-panel>.section-heading,
+.main-panel>.report-filter,
+.main-panel>.allocation-advisor,
+.main-panel>.lower-grid,
+.main-panel>.planning-grid,
+.main-panel>.receipt-panel,
+.main-panel>.activity-panel,
+.main-panel>footer,
+.auth-aside>.brand,
+.auth-manifesto,
+.auth-card,
+.setup-card{
+  animation:uk-rise-in .62s cubic-bezier(.2,.75,.25,1) both;
+}
+.main-panel>.topbar{animation-delay:.04s}
+.main-panel>.hero-balance{animation-delay:.1s}
+.main-panel>.section-heading{animation-delay:.14s}
+.main-panel>.report-filter{animation-delay:.18s}
+.main-panel>.allocation-advisor{animation-delay:.22s}
+.main-panel>.lower-grid{animation-delay:.26s}
+.main-panel>.planning-grid{animation-delay:.3s}
+.main-panel>.receipt-panel{animation-delay:.34s}
+.main-panel>.activity-panel{animation-delay:.38s}
+.main-panel>footer{animation-delay:.42s}
+.report-grid>.metric-card,
+.lower-grid>.panel-card,
+.planning-grid>.panel-card{
+  animation:uk-rise-in .58s cubic-bezier(.2,.75,.25,1) both;
+}
+.report-grid>.metric-card:nth-child(2){animation-delay:.08s}
+.report-grid>.metric-card:nth-child(3){animation-delay:.16s}
+.lower-grid>.panel-card:nth-child(2){animation-delay:.1s}
+.planning-grid>.panel-card:nth-child(2){animation-delay:.08s}
+.planning-grid>.panel-card:nth-child(3){animation-delay:.16s}
+.hero-balance:after{animation:uk-orbit 42s linear infinite}
+.metric-card,.panel-card,.allocation-currency,.wallet-row,.transaction-row,
+.category-row,.goal-row,.budget-item,.receipt-row,.nav-item,.icon-button{
+  transition:transform .22s cubic-bezier(.2,.75,.25,1),border-color .22s ease,
+    background-color .22s ease,box-shadow .22s ease, color .22s ease;
+}
+.metric-card:hover,.panel-card:hover,.allocation-currency:hover{
+  transform:translateY(-3px);
+}
+.wallet-row:hover,.transaction-row:hover,.category-row:hover,.goal-row:hover,.receipt-row:hover{
+  transform:translateX(3px);
+}
+.nav-item:hover{transform:translateX(3px)}
+.primary-button,.small-button,.icon-button,.text-button,.auth-links button{
+  transition:transform .18s cubic-bezier(.2,.75,.25,1),filter .18s ease,
+    box-shadow .18s ease,background-color .18s ease,color .18s ease;
+}
+.primary-button:active,.small-button:active,.icon-button:active{transform:translateY(1px) scale(.98)}
+.primary-button:focus-visible,.small-button:focus-visible,.icon-button:focus-visible,
+.nav-item:focus-visible,.text-button:focus-visible{
+  outline:2px solid var(--green);outline-offset:3px;
+}
+.allocation-bar span{transform-origin:left;animation:uk-bar-in .85s cubic-bezier(.2,.75,.25,1) both}
+.allocation-bar span:nth-child(2){animation-delay:.12s}
+.allocation-bar span:nth-child(3){animation-delay:.24s}
+.progress-fill{transform-origin:left;animation:uk-bar-in .7s cubic-bezier(.2,.75,.25,1) both}
+.balance-dot,.status-dot{animation:uk-pulse-dot 2.8s ease-in-out infinite}
+.transaction-row,.wallet-row,.receipt-row{animation:uk-soft-in .35s ease both}
+.auth-card{animation-duration:.72s;animation-delay:.08s}
+.auth-manifesto{animation-duration:.9s}
+.form-message,.notice{animation:uk-rise-in .28s ease both}
+@media(hover:none){
+  .metric-card:hover,.panel-card:hover,.allocation-currency:hover,
+  .wallet-row:hover,.transaction-row:hover,.category-row:hover,.goal-row:hover,
+  .receipt-row:hover,.nav-item:hover{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .main-panel>.topbar,.main-panel>.hero-balance,.main-panel>.section-heading,
+  .main-panel>.report-filter,.main-panel>.allocation-advisor,.main-panel>.lower-grid,
+  .main-panel>.planning-grid,.main-panel>.receipt-panel,.main-panel>.activity-panel,
+  .main-panel>footer,.auth-aside>.brand,.auth-manifesto,.auth-card,.setup-card,
+  .report-grid>.metric-card,.lower-grid>.panel-card,.planning-grid>.panel-card,
+  .allocation-bar span,.progress-fill,.transaction-row,.wallet-row,.receipt-row,
+  .form-message,.notice{animation:none!important}
+  .hero-balance:after,.balance-dot,.status-dot{animation:none!important}
+  .metric-card,.panel-card,.allocation-currency,.wallet-row,.transaction-row,
+  .category-row,.goal-row,.budget-item,.receipt-row,.nav-item,.icon-button,
+  .primary-button,.small-button,.text-button,.auth-links button{transition:none!important}
+}
