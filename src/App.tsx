@@ -179,6 +179,26 @@ function FinanceWorkspace({ session }: { session: Session }) {
   },[fromDate,toDate]);
   useEffect(()=>{void loadData();},[loadData]);
 
+  // Scroll reveals are progressive enhancements: content remains visible if
+  // IntersectionObserver is unavailable or the user requests reduced motion.
+  useEffect(()=>{
+    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||!("IntersectionObserver" in window))return;
+    const targets=document.querySelectorAll<HTMLElement>(
+      ".main-panel>.section-heading,.main-panel>.report-grid,.main-panel>.allocation-advisor,.main-panel>.lower-grid,.main-panel>.planning-grid,.main-panel>.receipt-panel,.main-panel>.activity-panel"
+    );
+    targets.forEach(node=>node.classList.add("motion-observed"));
+    const observer=new IntersectionObserver(entries=>{
+      entries.forEach(entry=>{
+        if(entry.isIntersecting){
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    },{threshold:0.12,rootMargin:"0px 0px -5% 0px"});
+    targets.forEach(node=>observer.observe(node));
+    return()=>observer.disconnect();
+  },[]);
+
   const balances = useMemo(()=>{
     const totals=new Map<string,bigint>();
     for(const entry of ledger) totals.set(entry.wallet_id,(totals.get(entry.wallet_id)??0n)+BigInt(entry.signed_amount_minor));
@@ -325,7 +345,24 @@ function FinanceWorkspace({ session }: { session: Session }) {
     <section className="main-panel" id="overview">
       <header className="topbar"><div><div className="eyebrow">PERSONAL WORKSPACE / LIVE DATA</div><h1>Overview<span className="period">.</span></h1></div><div className="profile-chip"><span className="avatar">{(user.user_metadata?.display_name as string|undefined)?.slice(0,2).toUpperCase()||user.email?.slice(0,2).toUpperCase()}</span><span>{user.email}</span><button className="text-button" onClick={()=>void supabase?.auth.signOut()}>Keluar</button></div></header>
       {notice&&<div className="notice" role="status">{notice}</div>}
-      <section className="hero-balance"><div className="eyebrow light">FINANCIAL POSITION · BY CURRENCY</div><div className="multi-balance">{totalByCurrency.map(x=><div key={x.code}><span>{x.code}</span><strong>{formatMoney(x.total,x.code)}</strong></div>)}</div><div className="balance-foot"><span className="balance-dot"/> {activeWallets.length} wallet aktif · {loading?"Memuat...":"Saldo dihitung dari ledger"}</div><div className="hero-index">01 / VERIFIED LEDGER</div></section>
+      <section className="hero-balance"
+        onPointerMove={event=>{
+          if(event.pointerType==="touch")return;
+          const rect=event.currentTarget.getBoundingClientRect();
+          const x=Math.max(-1,Math.min(1,((event.clientX-rect.left)/rect.width-.5)*2));
+          const y=Math.max(-1,Math.min(1,((event.clientY-rect.top)/rect.height-.5)*2));
+          event.currentTarget.style.setProperty("--parallax-x",`${x*10}px`);
+          event.currentTarget.style.setProperty("--parallax-y",`${y*7}px`);
+          event.currentTarget.style.setProperty("--parallax-near-x",`${x*-5}px`);
+          event.currentTarget.style.setProperty("--parallax-near-y",`${y*-4}px`);
+        }}
+        onPointerLeave={event=>{
+          event.currentTarget.style.setProperty("--parallax-x","0px");
+          event.currentTarget.style.setProperty("--parallax-y","0px");
+          event.currentTarget.style.setProperty("--parallax-near-x","0px");
+          event.currentTarget.style.setProperty("--parallax-near-y","0px");
+        }}>
+        <div className="eyebrow light">FINANCIAL POSITION · BY CURRENCY</div><div className="multi-balance">{totalByCurrency.map(x=><div key={x.code}><span>{x.code}</span><strong>{formatMoney(x.total,x.code)}</strong></div>)}</div><div className="balance-foot"><span className="balance-dot"/> {activeWallets.length} wallet aktif · {loading?"Memuat...":"Saldo dihitung dari ledger"}</div><div className="hero-index">01 / VERIFIED LEDGER</div></section>
 
       <div className="section-heading" id="reports"><div><div className="eyebrow">CASH FLOW / SELECTED PERIOD</div><h2>Cashflow report</h2></div><span className="date-tag">{fromDate} — {toDate}</span></div>
       <div className="report-filter panel-card"><label>Dari tanggal<input type="date" value={fromDate} max={toDate} onChange={e=>setFromDate(e.target.value)}/></label><label>Sampai tanggal<input type="date" value={toDate} min={fromDate} onChange={e=>setToDate(e.target.value)}/></label><button className="small-button" onClick={()=>{setFromDate(monthStart);setToDate(today);}}>Bulan ini</button></div>
