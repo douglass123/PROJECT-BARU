@@ -918,3 +918,18 @@ input:focus,select:focus,textarea:focus {
 .anomaly-list li>b { color:#ff8790;font:600 12px "Space Grotesk",sans-serif;text-align:right;overflow-wrap:anywhere; }
 .anomaly-note { display:block;margin-top:10px;color:#758196;font-size:8px;line-height:1.6; }
 @media(max-width:420px) { .anomaly-heading { align-items:flex-start;flex-direction:column; } .anomaly-list li { align-items:flex-start;flex-direction:column; } .anomaly-list li>b { text-align:left; } }
+
+
+/* Planning intelligence signals */
+.planning-signal {
+  display:block;
+  margin-top:7px;
+  color:#9aa6b8;
+  font:8px/1.65 "IBM Plex Mono",monospace;
+  letter-spacing:.035em;
+  overflow-wrap:anywhere;
+}
+.planning-signal.watch { color:#f0bd70; }
+.planning-signal.critical,.planning-signal.exceeded,.planning-signal.overdue { color:#ff8790; }
+.planning-signal.achieved { color:#86e6c1; }
+.planning-signal.upcoming,.planning-signal.ended,.planning-signal.no-deadline { color:#8794a7; }
