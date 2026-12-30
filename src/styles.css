@@ -322,3 +322,75 @@ input,select,textarea{color-scheme:dark}
   .category-row,.goal-row,.budget-item,.receipt-row,.nav-item,.icon-button,
   .primary-button,.small-button,.text-button,.auth-links button{transition:none!important}
 }
+
+
+/* VALORANT-inspired cinematic direction — original UANG KAS art direction.
+   Red is a controlled brand signal; green remains reserved for positive finance states. */
+:root{
+  --orange:#D9233D;
+  --signal:#D9233D;
+  --signal-deep:#A9142A;
+  --signal-soft:#F04452;
+}
+.brand-mark{background:var(--signal);color:#fff}
+.period{color:var(--signal-soft)}
+.nav-item.active{border-left-color:var(--signal);background:linear-gradient(90deg,#d9233d20,transparent 88%)}
+@media(max-width:560px){.nav-item.active{border-bottom-color:var(--signal)}}
+.primary-button:hover,.small-button:hover{background:var(--signal);color:#fff}
+.auth-form input:focus,.transaction-form input:focus,.transaction-form select:focus,.inline-form input:focus,.inline-form select:focus{border-color:var(--signal);box-shadow:0 0 0 2px #d9233d25}
+.primary-button:focus-visible,.small-button:focus-visible,.icon-button:focus-visible,
+.nav-item:focus-visible,.text-button:focus-visible{outline-color:var(--signal-soft)}
+.allocation-primary,.primary-dot{background:var(--signal)}
+.hero-balance{
+  isolation:isolate;
+  background:
+    radial-gradient(ellipse at 78% 18%,#d9233d25 0,transparent 34%),
+    linear-gradient(118deg,#10141b 0%,#191b22 58%,#260f18 100%);
+  border:1px solid #d9233d35;
+  box-shadow:0 22px 70px #0005,inset 0 1px #ffffff0a;
+}
+.hero-balance::before{
+  content:"";
+  position:absolute;inset:-18%;
+  z-index:0;pointer-events:none;
+  background:
+    linear-gradient(125deg,transparent 0 44%,#d9233d14 44.2% 44.5%,transparent 44.7%),
+    repeating-linear-gradient(135deg,transparent 0 38px,#ffffff08 39px,transparent 40px 78px),
+    radial-gradient(circle at 72% 44%,#f044521c,transparent 28%);
+  transform:translate3d(var(--parallax-x,0px),var(--parallax-y,0px),0) scale(1.04);
+  transition:transform .42s cubic-bezier(.2,.75,.25,1);
+}
+.hero-balance::after{
+  border-color:#f0445238;
+  box-shadow:0 0 0 28px #d9233d0b,0 0 0 56px #ffffff05,0 0 75px #d9233d12;
+  transform:translate3d(var(--parallax-near-x,0px),var(--parallax-near-y,0px),0) rotate(45deg);
+  animation:uk-hero-orbit 54s linear infinite;
+}
+.hero-balance>*{position:relative;z-index:1}
+.hero-balance .hero-index{color:#d6a0a8}
+@keyframes uk-hero-orbit{from{rotate:0deg}to{rotate:360deg}}
+.hero-balance .multi-balance>div{transition:transform .35s cubic-bezier(.2,.75,.25,1)}
+.hero-balance:hover .multi-balance>div{transform:translate3d(0,-2px,0)}
+.metric-card:hover,.panel-card:hover,.allocation-currency:hover{
+  border-color:#d9233d55;
+  box-shadow:0 14px 36px #0003,0 0 0 1px #d9233d12;
+}
+.allocation-advisor{border-color:#d9233d42;background:linear-gradient(128deg,#21151b,#141a22 62%,#1b1820)}
+.advisor-stamp{color:#ff7b89;border-color:#8e3444}
+.motion-observed{
+  opacity:0;
+  transform:translate3d(0,22px,0);
+  transition:opacity .68s cubic-bezier(.2,.75,.25,1),transform .68s cubic-bezier(.2,.75,.25,1);
+}
+.motion-observed.is-visible{opacity:1;transform:translate3d(0,0,0)}
+@media(hover:hover) and (pointer:fine){
+  .metric-card,.allocation-currency{transform-style:preserve-3d}
+  .metric-card:hover,.allocation-currency:hover{transform:perspective(900px) translateY(-4px) rotateX(1deg)}
+}
+@media(hover:none){
+  .hero-balance::before,.hero-balance::after{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .motion-observed,.motion-observed.is-visible{opacity:1;transform:none;transition:none}
+  .hero-balance::before,.hero-balance::after{animation:none!important;transform:none!important;transition:none!important}
+}
