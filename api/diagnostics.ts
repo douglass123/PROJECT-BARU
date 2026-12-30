@@ -72,10 +72,10 @@ export default function handler(req: Request, res: Response): void {
   };
 
   // Vercel Runtime Logs become the backend collection point; no private financial data is accepted.
-  if (event.severity === "warning") {\n    console.warn("[UANG_KAS_DIAGNOSTIC]", JSON.stringify(event));\n  } else {\n    if (event.severity === "warning") {
+  if (event.severity === "warning") {
     console.warn("[UANG_KAS_DIAGNOSTIC]", JSON.stringify(event));
   } else {
     console.error("[UANG_KAS_DIAGNOSTIC]", JSON.stringify(event));
-  }\n  }
+  }
   res.status(202).json({ accepted: true });
 }
