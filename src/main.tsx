@@ -1,11 +1,19 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import ErrorBoundary from "./ErrorBoundary";
+import DiagnosticsAgent from "./DiagnosticsAgent";
+import { installRuntimeDiagnostics } from "./lib/diagnostics";
 import "./styles.css";
+
+installRuntimeDiagnostics();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+      <DiagnosticsAgent />
+    </ErrorBoundary>
   </React.StrictMode>,
 );
 
