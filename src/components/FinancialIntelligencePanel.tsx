@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { analyzeFinancialTrend, type DailyFinancePoint } from "../lib/financial-intelligence";
 import { formatMoney, type CurrencyCode } from "../lib/money";
 
@@ -24,7 +24,7 @@ export function FinancialIntelligencePanel({ points, currency }: Props) {
       ) : (
         <>
           <div className="intelligence-score">
-            <div className="score-ring" style={{ "--score": `${analysis.healthScore ?? 0}%` } as React.CSSProperties}>
+            <div className="score-ring" style={{ "--score": `${analysis.healthScore ?? 0}%` } as CSSProperties}>
               <strong>{analysis.healthScore ?? "—"}</strong><span>HEALTH INDEX</span>
             </div>
             <div className="score-explainer">
