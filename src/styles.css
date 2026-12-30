@@ -659,3 +659,109 @@ input::placeholder,textarea::placeholder{color:#687386}
   }
   .metric-card { will-change: auto; }
 }
+
+
+/* === VALORANT MOTION PASS II / CINEMATIC MICRO-INTERACTIONS === */
+@keyframes uk-scanline-pass {
+  0% { transform: translateY(-120%); opacity: 0; }
+  12% { opacity: .16; }
+  88% { opacity: .08; }
+  100% { transform: translateY(120vh); opacity: 0; }
+}
+@keyframes uk-corner-flicker {
+  0%, 100% { opacity: .32; }
+  48% { opacity: .7; }
+  50% { opacity: .24; }
+  53% { opacity: .62; }
+}
+@keyframes uk-auth-reveal {
+  from { opacity: 0; transform: translate3d(0,22px,0) scale(.985); filter: blur(5px); }
+  to { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+}
+@keyframes uk-line-in {
+  from { transform: scaleX(0); opacity: .2; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+@keyframes uk-status-ping {
+  0% { box-shadow: 0 0 0 0 rgba(134,230,193,.45); }
+  75%,100% { box-shadow: 0 0 0 8px rgba(134,230,193,0); }
+}
+@keyframes uk-row-enter {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Atmospheric scan pass stays decorative and never intercepts input. */
+.main-panel { position: relative; isolation: isolate; }
+.main-panel:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 0; right: 0; top: 0; height: 22vh;
+  background: linear-gradient(180deg,transparent,rgba(255,70,85,.035),transparent);
+  animation: uk-scanline-pass 14s linear infinite;
+}
+.hero-balance:before { background-blend-mode: screen; }
+.hero-balance .hero-index { animation: uk-corner-flicker 7s steps(1,end) infinite; }
+.auth-aside { position: relative; overflow: hidden; }
+.auth-aside:after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  opacity: .12;
+  background: repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.08) 4px);
+  mask-image: linear-gradient(180deg,transparent,#000 35%,#000 80%,transparent);
+}
+.auth-manifesto,.auth-card,.setup-card { animation: uk-auth-reveal .72s cubic-bezier(.2,.75,.25,1) both; }
+.auth-card { animation-delay: .08s; }
+.section-heading h2 { position: relative; width: fit-content; }
+.section-heading h2:after {
+  content: "";
+  display: block;
+  width: 42px;
+  height: 2px;
+  margin-top: 7px;
+  background: linear-gradient(90deg,#ff4655,transparent);
+  transform-origin: left;
+  animation: uk-line-in .7s .18s both cubic-bezier(.2,.75,.25,1);
+}
+.panel-head h3 { transition: color .22s ease, letter-spacing .22s ease; }
+.panel-card:hover .panel-head h3 { color: #fff; letter-spacing: .015em; }
+.wallet-row,.transaction-row,.goal-row,.budget-item,.category-row,.receipt-row {
+  transition: background .22s ease,border-color .22s ease,transform .22s ease,box-shadow .22s ease;
+}
+.wallet-row:hover,.transaction-row:hover,.goal-row:hover,.budget-item:hover,.category-row:hover,.receipt-row:hover {
+  transform: translateX(3px);
+  box-shadow: inset 2px 0 0 rgba(255,70,85,.5);
+}
+.transaction-row:nth-child(1),.wallet-row:nth-child(1),.receipt-row:nth-child(1) { animation: uk-row-enter .42s .04s both; }
+.transaction-row:nth-child(2),.wallet-row:nth-child(2),.receipt-row:nth-child(2) { animation: uk-row-enter .42s .09s both; }
+.transaction-row:nth-child(3),.wallet-row:nth-child(3),.receipt-row:nth-child(3) { animation: uk-row-enter .42s .14s both; }
+.status-dot,.primary-dot { animation: uk-status-ping 3.4s ease-out infinite; }
+input,select,textarea {
+  transition: border-color .2s ease,box-shadow .2s ease,background .2s ease;
+}
+input:focus,select:focus,textarea:focus {
+  box-shadow: 0 0 0 3px rgba(255,70,85,.09),0 8px 24px rgba(0,0,0,.16);
+}
+.primary-button:disabled,.small-button:disabled {
+  cursor: not-allowed;
+  filter: saturate(.35);
+  opacity: .58;
+  transform: none;
+}
+.notice { animation: uk-auth-reveal .28s ease both; }
+@media(max-width:700px) {
+  .main-panel:before { animation-duration: 20s; opacity: .6; }
+  .wallet-row:hover,.transaction-row:hover,.goal-row:hover,.budget-item:hover,.category-row:hover,.receipt-row:hover { transform: none; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .main-panel:before,.hero-balance .hero-index,.auth-manifesto,.auth-card,.setup-card,
+  .section-heading h2:after,.transaction-row,.wallet-row,.receipt-row,.status-dot,.primary-dot,.notice {
+    animation: none !important;
+  }
+  .wallet-row,.transaction-row,.goal-row,.budget-item,.category-row,.receipt-row,
+  .panel-head h3,input,select,textarea { transition: none !important; }
+}
