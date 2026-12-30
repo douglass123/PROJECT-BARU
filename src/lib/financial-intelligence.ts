@@ -66,7 +66,7 @@ export function analyzeFinancialTrend(points: DailyFinancePoint[]): FinancialInt
   if (expenseVolatilityPct !== null) scoreParts.push({ score: clamp(100 - expenseVolatilityPct * 0.4), weight: 0.15 });
   if (netMomentumPct !== null) scoreParts.push({ score: clamp(50 + netMomentumPct * 0.5), weight: 0.15 });
   const totalWeight = scoreParts.reduce((sum, part) => sum + part.weight, 0);
-  const healthScore = totalWeight > 0
+  const healthScore = income > 0n && totalWeight > 0
     ? Math.round(scoreParts.reduce((sum, part) => sum + part.score * part.weight, 0) / totalWeight)
     : null;
 
