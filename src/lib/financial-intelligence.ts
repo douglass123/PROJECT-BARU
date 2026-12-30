@@ -85,3 +85,45 @@ export function analyzeFinancialTrend(points: DailyFinancePoint[]): FinancialInt
     observedDays: ordered.length,
   };
 }
+
+export type ExpenseAnomaly = {
+  day: string;
+  amountMinor: bigint;
+  baselineMedianMinor: bigint;
+  thresholdMinor: bigint;
+  baselineDays: number;
+  multipleOfMedian: number;
+};
+
+/**
+ * Flags unusually high daily expenses against the preceding seven calendar
+ * observations. Requires a complete baseline and a non-zero median so a
+ * first-ever expense is never mislabeled as an anomaly.
+ */
+export function detectExpenseAnomalies(points: DailyFinancePoint[]): ExpenseAnomaly[] {
+  const ordered = [...points].sort((a, b) => a.day.localeCompare(b.day));
+  const anomalies: ExpenseAnomaly[] = [];
+  for (let index = 7; index < ordered.length; index += 1) {
+    const current = ordered[index];
+    const baseline = ordered.slice(index - 7, index).map(point => point.expense).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    const median = baseline[3];
+    if (median <= 0n || current.expense <= 0n) continue;
+    const deviations = baseline.map(value => value >= median ? value - median : median - value).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    const mad = deviations[3];
+    const robustDeviation = mad * 3n;
+    const relativeFloor = median * 75n / 100n;
+    const threshold = median + (robustDeviation > relativeFloor ? robustDeviation : relativeFloor);
+    if (current.expense > threshold) {
+      const multiple = Number((current.expense * 100n) / median) / 100;
+      anomalies.push({
+        day: current.day,
+        amountMinor: current.expense,
+        baselineMedianMinor: median,
+        thresholdMinor: threshold,
+        baselineDays: baseline.length,
+        multipleOfMedian: Number.isFinite(multiple) ? multiple : Number.MAX_SAFE_INTEGER,
+      });
+    }
+  }
+  return anomalies;
+}
