@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeFinancialTrend } from "./financial-intelligence";
+import { analyzeFinancialTrend, detectExpenseAnomalies } from "./financial-intelligence";
 
 describe("financial intelligence", () => {
   it("returns no score when the selected period has no financial activity", () => {
@@ -51,4 +51,37 @@ describe("financial intelligence", () => {
     ]);
     expect(result.projected30DayNetMinor).toBe(-6_000n);
   });
+
+  it("flags a large expense spike only after a seven-day baseline exists", () => {
+    const points = Array.from({ length: 8 }, (_, index) => ({
+      day: `2026-12-${String(index + 1).padStart(2, "0")}`,
+      income: 1_000_000n,
+      expense: index === 7 ? 2_000_000n : 100_000n,
+    }));
+    const anomalies = detectExpenseAnomalies(points);
+    expect(anomalies).toHaveLength(1);
+    expect(anomalies[0].day).toBe("2026-12-08");
+    expect(anomalies[0].baselineMedianMinor).toBe(100_000n);
+    expect(anomalies[0].baselineDays).toBe(7);
+  });
+
+  it("does not flag normal variation or first-time spending against a zero baseline", () => {
+    const points = Array.from({ length: 8 }, (_, index) => ({
+      day: `2026-12-${String(index + 1).padStart(2, "0")}`,
+      income: 0n,
+      expense: index < 7 ? 0n : 500_000n,
+    }));
+    expect(detectExpenseAnomalies(points)).toEqual([]);
+  });
+
+  it("uses the rolling seven-day window and can detect a later spike", () => {
+    const expenses = [100n, 100n, 100n, 100n, 100n, 100n, 100n, 120n, 120n, 120n, 120n, 120n, 120n, 120n, 900n];
+    const points = expenses.map((expense, index) => ({
+      day: `2026-12-${String(index + 1).padStart(2, "0")}`,
+      income: 1_000n,
+      expense,
+    }));
+    expect(detectExpenseAnomalies(points).map(item => item.day)).toEqual(["2026-12-15"]);
+  });
+
 });
