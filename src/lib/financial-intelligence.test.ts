@@ -49,6 +49,6 @@ describe("financial intelligence", () => {
       { day: "2026-12-01", income: 100n, expense: 300n },
       { day: "2026-12-02", income: 100n, expense: 300n },
     ]);
-    expect(result.projected30DayNetMinor).toBe(-12_000n);
+    expect(result.projected30DayNetMinor).toBe(-6_000n);
   });
 });
