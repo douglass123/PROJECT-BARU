@@ -9,7 +9,7 @@ type Response = {
   json(value: unknown): void;
 };
 
-const allowedSources = new Set(["window.error", "unhandledrejection", "react.error-boundary", "network"]);
+const allowedSources = new Set(["window.error", "unhandledrejection", "react.error-boundary", "network", "supabase.backend", "supabase.network"]);
 
 function safeText(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
@@ -72,6 +72,6 @@ export default function handler(req: Request, res: Response): void {
   };
 
   // Vercel Runtime Logs become the backend collection point; no private financial data is accepted.
-  console.error("[UANG_KAS_DIAGNOSTIC]", JSON.stringify(event));
+  if (event.severity === "warning") {\n    console.warn("[UANG_KAS_DIAGNOSTIC]", JSON.stringify(event));\n  } else {\n    console.error("[UANG_KAS_DIAGNOSTIC]", JSON.stringify(event));\n  }
   res.status(202).json({ accepted: true });
 }
