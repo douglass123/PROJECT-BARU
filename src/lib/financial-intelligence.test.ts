@@ -34,6 +34,16 @@ describe("financial intelligence", () => {
     expect(Number.isFinite(result.healthScore ?? 0)).toBe(true);
   });
 
+  it("does not invent a health score when there is no income baseline", () => {
+    const result = analyzeFinancialTrend([
+      { day: "2026-12-01", income: 0n, expense: 500n },
+      { day: "2026-12-02", income: 0n, expense: 200n },
+    ]);
+    expect(result.hasData).toBe(true);
+    expect(result.healthScore).toBeNull();
+    expect(result.expensePressurePct).toBeNull();
+  });
+
   it("keeps negative cashflow projections negative", () => {
     const result = analyzeFinancialTrend([
       { day: "2026-12-01", income: 100n, expense: 300n },
