@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from "react";
-import { analyzeFinancialTrend, type DailyFinancePoint } from "../lib/financial-intelligence";
+import { analyzeFinancialTrend, detectExpenseAnomalies, type DailyFinancePoint } from "../lib/financial-intelligence";
 import { formatMoney, type CurrencyCode } from "../lib/money";
 
 type Props = { points: DailyFinancePoint[]; currency: CurrencyCode };
@@ -10,6 +10,7 @@ function metric(value: number | null, suffix = "%") {
 
 export function FinancialIntelligencePanel({ points, currency }: Props) {
   const analysis = useMemo(() => analyzeFinancialTrend(points), [points]);
+  const anomalies = useMemo(() => detectExpenseAnomalies(points), [points]);
   return (
     <section className="intelligence-panel panel-card" aria-labelledby="intelligence-title">
       <div className="panel-head">
@@ -42,6 +43,22 @@ export function FinancialIntelligencePanel({ points, currency }: Props) {
           <div className="intelligence-forecast">
             <div><span>30-DAY NET RUN-RATE · SIMPLE PROJECTION</span><strong>{analysis.projected30DayNetMinor === null ? "—" : formatMoney(analysis.projected30DayNetMinor, currency)}</strong></div>
             <small>Ekstrapolasi rata-rata net harian dari jendela yang dipilih; bukan prediksi AI dan tidak memperhitungkan transaksi mendatang.</small>
+          </div>
+          <div className="anomaly-section">
+            <div className="anomaly-heading"><span>ANOMALY SCANNER / EXPENSE SIGNALS</span><strong>{anomalies.length} DETECTED</strong></div>
+            {anomalies.length === 0 ? (
+              <p className="anomaly-empty">Tidak ada lonjakan pengeluaran yang melewati ambang deteksi pada jendela ini.</p>
+            ) : (
+              <ul className="anomaly-list">
+                {anomalies.map(item => (
+                  <li key={item.day}>
+                    <span><strong>{item.day}</strong><small>{item.baselineDays}-day median baseline · {item.multipleOfMedian.toFixed(1)}× normal</small></span>
+                    <b>{formatMoney(item.amountMinor, currency)}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <small className="anomaly-note">Butuh 7 hari baseline non-zero. Ambang berbasis median dan median absolute deviation; sinyal perlu diperiksa, bukan bukti transaksi salah.</small>
           </div>
         </>
       )}
