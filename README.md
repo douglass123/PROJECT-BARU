@@ -52,5 +52,6 @@ Development Supabase project: uang-kas-dev (Free plan, Singapore). Do not reuse 
 - GitHub Actions runs unit tests and production build.
 - Concurrency races, browser E2E, hosted Auth redirects and deployment are still release gates.
 
-## Roadmap
-See [docs/ROADMAP_PHASES_5_14.md](docs/ROADMAP_PHASES_5_14.md), [implementation status](docs/IMPLEMENTATION_STATUS.md), [security model](docs/SECURITY_MODEL.md) and [financial engine specification](docs/FINANCIAL_ENGINE_SPECIFICATION.md).
+## Roadmap and project memory
+See [docs/PROJECT_MEMORY_ARCHIVE.md](docs/PROJECT_MEMORY_ARCHIVE.md) for the consolidated project memory, decisions, architecture, implementation state and deployment handoff.
+Also see [docs/ROADMAP_PHASES_5_14.md](docs/ROADMAP_PHASES_5_14.md), [implementation status](docs/IMPLEMENTATION_STATUS.md), [security model](docs/SECURITY_MODEL.md) and [financial engine specification](docs/FINANCIAL_ENGINE_SPECIFICATION.md).
